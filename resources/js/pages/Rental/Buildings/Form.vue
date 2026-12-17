@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import FormField from '@/components/FormField.vue';
+import FormSelect from '@/components/FormSelect.vue';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { type BreadcrumbItem } from '@/types';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+interface Building {
+    id: number;
+    code: string;
+    name: string;
+    address: string | null;
+    area: string | null;
+    type: string;
+    ownership_type: string;
+    lifecycle_status: string;
+    notes: string | null;
+    is_active: boolean;
+}
+
+const props = defineProps<{
+    building: Building | null;
+    options: { types: string[]; ownership: string[]; lifecycle: string[] };
+}>();
+
+const { t } = useI18n();
+const editing = computed(() => props.building !== null);
+
+const form = useForm({
+    code: props.building?.code ?? '',
+    name: props.building?.name ?? '',
+    address: props.building?.address ?? '',
+    area: props.building?.area ?? '',
+    type: props.building?.type ?? 'residential',
+    floors_count: '' as string | number,
+    ownership_type: props.building?.ownership_type ?? 'own',
+    lifecycle_status: props.building?.lifecycle_status ?? 'operational',
+    notes: props.building?.notes ?? '',
+    is_active: props.building?.is_active ?? true,
+});
+
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.dashboard'), href: '/dashboard' },
+    { title: t('nav.rental.buildings'), href: '/rental/buildings' },
+    { title: editing.value ? t('common.edit') : t('buildings.add'), href: '#' },
+]);
+
+const submit = () => {
+    if (props.building) form.put(route('rental.buildings.update', props.building.id));
+    else form.post(route('rental.buildings.store'));
+};
+</script>
+
+<template>
+    <Head :title="editing ? t('common.edit') : t('buildings.add')" />
+
+    <AppLayout :breadcrumbs="breadcrumbs">
+        <div class="flex flex-col gap-4 p-4">
+            <h1 class="text-2xl font-semibold">{{ editing ? t('common.edit') : t('buildings.add') }}</h1>
+
+            <Card>
+                <CardContent class="pt-6">
+                    <form class="grid gap-4 md:grid-cols-2" @submit.prevent="submit">
+                        <FormField :label="t('buildings.code')" for="code" :error="form.errors.code">
+                            <Input id="code" v-model="form.code" required />
+                        </FormField>
+                        <FormField :label="t('common.name')" for="name" :error="form.errors.name">
+                            <Input id="name" v-model="form.name" required />
+                        </FormField>
+                        <FormField :label="t('buildings.address')" for="address" :error="form.errors.address">
+                            <Input id="address" v-model="form.address" />
+                        </FormField>
+                        <FormField :label="t('buildings.area')" for="area" :error="form.errors.area">
+                            <Input id="area" v-model="form.area" />
+                        </FormField>
+                        <FormField :label="t('buildings.type')" for="type" :error="form.errors.type">
+                            <FormSelect id="type" v-model="form.type">
+                                <option v-for="o in options.types" :key="o" :value="o">{{ t(`enums.building_type.${o}`) }}</option>
+                            </FormSelect>
+                        </FormField>
+                        <FormField v-if="!editing" :label="t('buildings.floors_count')" for="floors_count" :error="form.errors.floors_count">
+                            <Input id="floors_count" type="number" min="0" max="100" v-model="form.floors_count" />
+                            <p class="text-xs text-muted-foreground">{{ t('buildings.floors_hint') }}</p>
+                        </FormField>
+                        <FormField :label="t('buildings.ownership')" for="ownership" :error="form.errors.ownership_type">
+                            <FormSelect id="ownership" v-model="form.ownership_type">
+                                <option v-for="o in options.ownership" :key="o" :value="o">{{ t(`enums.ownership.${o}`) }}</option>
+                            </FormSelect>
+                        </FormField>
+                        <FormField :label="t('buildings.lifecycle')" for="lifecycle" :error="form.errors.lifecycle_status">
+                            <FormSelect id="lifecycle" v-model="form.lifecycle_status">
+                                <option v-for="o in options.lifecycle" :key="o" :value="o">{{ t(`enums.lifecycle.${o}`) }}</option>
+                            </FormSelect>
+                        </FormField>
+                        <FormField :label="t('common.notes')" for="notes" :error="form.errors.notes">
+                            <Input id="notes" v-model="form.notes" />
+                        </FormField>
+                        <label class="flex items-center gap-2 self-end pb-2 text-sm">
+                            <input type="checkbox" v-model="form.is_active" />
+                            {{ t('common.active') }}
+                        </label>
+
+                        <div class="flex gap-2 md:col-span-2">
+                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                            <Button as-child variant="outline">
+                                <Link :href="building ? route('rental.buildings.show', building.id) : route('rental.buildings.index')">{{ t('common.cancel') }}</Link>
+                            </Button>
+                        </div>
+                    </form>
+                </CardContent>
+            </Card>
+        </div>
+    </AppLayout>
+</template>

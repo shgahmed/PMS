@@ -1,0 +1,281 @@
+<?php
+
+namespace Modules\Core\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use Modules\Core\Models\Land;
+use Modules\Core\Models\Organization;
+use Modules\Core\Models\Property;
+use Modules\Core\Models\Vehicle;
+use Modules\Core\Services\PropertyService;
+
+/** Portfolio of every owned asset: buildings, land, vehicles and other. */
+class PropertyController extends Controller
+{
+    public function __construct(private readonly PropertyService $properties) {}
+
+    public function index(Request $request): Response
+    {
+        $filters = $request->validate([
+            'kind' => ['nullable', Rule::in(Property::KINDS)],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $rows = Property::query()->visibleTo($request->user())
+            ->with(['building:id,property_id', 'land:id,property_id,land_area,land_unit,dag_no,mouza', 'vehicle:id,property_id,reg_no,make,model'])
+            ->when($filters['kind'] ?? null, fn ($q, $k) => $q->where('kind', $k))
+            ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('code', 'like', "%{$s}%")))
+            ->orderBy('kind')->orderBy('name')
+            ->limit(500)->get();
+
+        $counts = Property::query()->visibleTo($request->user())->selectRaw('kind, count(*) as n')->groupBy('kind')->pluck('n', 'kind');
+
+        return Inertia::render('Core/Properties/Index', [
+            'properties' => $rows->map(fn (Property $p) => $this->row($p)),
+            'counts' => collect(Property::KINDS)->mapWithKeys(fn ($k) => [$k => (int) ($counts[$k] ?? 0)]),
+            'filters' => ['kind' => $filters['kind'] ?? '', 'q' => $filters['q'] ?? ''],
+            'canManage' => $request->user()->can('core.properties.manage'),
+        ]);
+    }
+
+    public function create(Request $request): Response|RedirectResponse
+    {
+        $kind = $request->query('kind', 'land');
+        if (! in_array($kind, Property::KINDS, true)) {
+            $kind = 'land';
+        }
+        // Buildings are still created from the rental Buildings screen (floors / units).
+        if ($kind === 'building') {
+            return redirect()->route('rental.buildings.create');
+        }
+
+        return Inertia::render('Core/Properties/Form', [
+            'property' => null,
+            'kind' => $kind,
+            'options' => $this->options(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $kind = $data['kind'];
+        unset($data['kind']);
+
+        if ($kind === 'building') {
+            return redirect()->route('rental.buildings.create');
+        }
+
+        $detail = $this->detailFrom($request, $kind);
+        $property = $this->properties->create($data + ['kind' => $kind], $detail, $request->user());
+
+        return redirect()->route('core.properties.show', $property)->with('success', 'Property saved.');
+    }
+
+    public function show(Request $request, Property $property): Response
+    {
+        $this->visible($request, $property);
+        $property->load(['building:id,property_id,type,floors_count', 'land', 'vehicle']);
+
+        return Inertia::render('Core/Properties/Show', [
+            'property' => $this->row($property) + [
+                'notes' => $property->notes,
+                'ownership_type' => $property->ownership_type,
+                'lifecycle_status' => $property->lifecycle_status,
+                'total_investment_cost' => (float) $property->total_investment_cost,
+                'address' => $property->address,
+                'area' => $property->area,
+                'land' => $property->land?->only([
+                    'land_area', 'land_unit', 'plot_no', 'dag_no', 'khatian_no', 'mouza', 'mutation_no', 'holding_no',
+                ]) + ['mutation_on' => $property->land?->mutation_on?->toDateString()],
+                'vehicle' => $property->vehicle?->only([
+                    'reg_no', 'make', 'model', 'year', 'vin', 'color', 'fuel_type',
+                ]) + [
+                    'fitness_expires_on' => $property->vehicle?->fitness_expires_on?->toDateString(),
+                    'tax_token_expires_on' => $property->vehicle?->tax_token_expires_on?->toDateString(),
+                    'insurance_expires_on' => $property->vehicle?->insurance_expires_on?->toDateString(),
+                ],
+                'building' => $property->building ? [
+                    'id' => $property->building->id,
+                    'type' => $property->building->type,
+                    'floors_count' => $property->building->floors_count,
+                ] : null,
+            ],
+            'canManage' => $request->user()->can('core.properties.manage'),
+        ]);
+    }
+
+    public function edit(Request $request, Property $property): Response|RedirectResponse
+    {
+        $this->visible($request, $property);
+        $property->loadMissing('building');
+        if ($property->kind === 'building' && $property->building) {
+            return redirect()->route('rental.buildings.edit', $property->building);
+        }
+
+        $property->load(['land', 'vehicle']);
+
+        return Inertia::render('Core/Properties/Form', [
+            'property' => [
+                'id' => $property->id,
+                'code' => $property->code,
+                'name' => $property->name,
+                'kind' => $property->kind,
+                'address' => $property->address,
+                'area' => $property->area,
+                'ownership_type' => $property->ownership_type,
+                'lifecycle_status' => $property->lifecycle_status,
+                'notes' => $property->notes,
+                'is_active' => $property->is_active,
+                'total_investment_cost' => (string) $property->total_investment_cost,
+                'land' => $property->land ? [
+                    'land_area' => $property->land->land_area !== null ? (string) $property->land->land_area : '',
+                    'land_unit' => $property->land->land_unit,
+                    'plot_no' => $property->land->plot_no,
+                    'dag_no' => $property->land->dag_no,
+                    'khatian_no' => $property->land->khatian_no,
+                    'mouza' => $property->land->mouza,
+                    'mutation_no' => $property->land->mutation_no,
+                    'mutation_on' => $property->land->mutation_on?->toDateString(),
+                    'holding_no' => $property->land->holding_no,
+                ] : null,
+                'vehicle' => $property->vehicle ? [
+                    'reg_no' => $property->vehicle->reg_no,
+                    'make' => $property->vehicle->make,
+                    'model' => $property->vehicle->model,
+                    'year' => $property->vehicle->year !== null ? (string) $property->vehicle->year : '',
+                    'vin' => $property->vehicle->vin,
+                    'color' => $property->vehicle->color,
+                    'fuel_type' => $property->vehicle->fuel_type,
+                    'fitness_expires_on' => $property->vehicle->fitness_expires_on?->toDateString(),
+                    'tax_token_expires_on' => $property->vehicle->tax_token_expires_on?->toDateString(),
+                    'insurance_expires_on' => $property->vehicle->insurance_expires_on?->toDateString(),
+                ] : null,
+            ],
+            'kind' => $property->kind,
+            'options' => $this->options(),
+        ]);
+    }
+
+    public function update(Request $request, Property $property): RedirectResponse
+    {
+        $this->visible($request, $property);
+        if ($property->kind === 'building') {
+            return redirect()->route('rental.buildings.edit', $property->building);
+        }
+
+        $data = $this->validated($request, $property);
+        unset($data['kind']);
+        $this->properties->update($property, $data, $this->detailFrom($request, $property->kind));
+
+        return redirect()->route('core.properties.show', $property)->with('success', 'Property updated.');
+    }
+
+    public function destroy(Request $request, Property $property): RedirectResponse
+    {
+        $this->visible($request, $property);
+        $this->properties->delete($property);
+
+        return redirect()->route('core.properties.index')->with('success', 'Property deleted.');
+    }
+
+    private function visible(Request $request, Property $property): void
+    {
+        abort_unless(Property::query()->visibleTo($request->user())->whereKey($property->id)->exists(), 404);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(Property $p): array
+    {
+        return [
+            'id' => $p->id,
+            'code' => $p->code,
+            'name' => $p->name,
+            'kind' => $p->kind,
+            'lifecycle_status' => $p->lifecycle_status,
+            'is_active' => $p->is_active,
+            'area' => $p->area,
+            'building_id' => $p->building?->id,
+            'summary' => match ($p->kind) {
+                'land' => collect([$p->land?->mouza, $p->land?->dag_no, $p->land?->land_area ? $p->land->land_area.' '.($p->land->land_unit ?? '') : null])->filter()->implode(' · '),
+                'vehicle' => collect([$p->vehicle?->reg_no, $p->vehicle?->make, $p->vehicle?->model])->filter()->implode(' · '),
+                'building' => $p->building?->type,
+                default => null,
+            },
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function validated(Request $request, ?Property $property = null): array
+    {
+        return $request->validate([
+            'kind' => [$property ? 'sometimes' : 'required', Rule::in(Property::KINDS)],
+            'code' => [
+                'required', 'string', 'max:20',
+                Rule::unique('core_properties', 'code')->where('org_id', Organization::current()->id)->ignore($property?->id),
+            ],
+            'name' => ['required', 'string', 'max:150'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'area' => ['nullable', 'string', 'max:100'],
+            'ownership_type' => ['required', Rule::in(Property::OWNERSHIP)],
+            'lifecycle_status' => ['required', Rule::in(Property::LIFECYCLE)],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'is_active' => ['required', 'boolean'],
+            'total_investment_cost' => ['nullable', 'numeric', 'min:0'],
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function detailFrom(Request $request, string $kind): array
+    {
+        if ($kind === 'land') {
+            return $request->validate([
+                'land_area' => ['nullable', 'numeric', 'min:0'],
+                'land_unit' => ['nullable', Rule::in(Land::UNITS)],
+                'plot_no' => ['nullable', 'string', 'max:50'],
+                'dag_no' => ['nullable', 'string', 'max:80'],
+                'khatian_no' => ['nullable', 'string', 'max:80'],
+                'mouza' => ['nullable', 'string', 'max:120'],
+                'mutation_no' => ['nullable', 'string', 'max:80'],
+                'mutation_on' => ['nullable', 'date'],
+                'holding_no' => ['nullable', 'string', 'max:80'],
+            ]);
+        }
+        if ($kind === 'vehicle') {
+            return $request->validate([
+                'reg_no' => ['nullable', 'string', 'max:40'],
+                'make' => ['nullable', 'string', 'max:60'],
+                'model' => ['nullable', 'string', 'max:60'],
+                'year' => ['nullable', 'integer', 'min:1950', 'max:2100'],
+                'vin' => ['nullable', 'string', 'max:40'],
+                'color' => ['nullable', 'string', 'max:40'],
+                'fuel_type' => ['nullable', Rule::in(Vehicle::FUELS)],
+                'fitness_expires_on' => ['nullable', 'date'],
+                'tax_token_expires_on' => ['nullable', 'date'],
+                'insurance_expires_on' => ['nullable', 'date'],
+            ]);
+        }
+
+        return $request->validate([
+            'type' => ['nullable', Rule::in(['residential', 'commercial', 'mixed'])],
+            'floors_count' => ['nullable', 'integer', 'min:0', 'max:100'],
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function options(): array
+    {
+        return [
+            'kinds' => Property::KINDS,
+            'ownership' => Property::OWNERSHIP,
+            'lifecycle' => Property::LIFECYCLE,
+            'land_units' => Land::UNITS,
+            'fuels' => Vehicle::FUELS,
+        ];
+    }
+}

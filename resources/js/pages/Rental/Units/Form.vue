@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import CategoryPicker from '@/components/CategoryPicker.vue';
+import FormField from '@/components/FormField.vue';
+import FormSelect from '@/components/FormSelect.vue';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { type BreadcrumbItem } from '@/types';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+interface Unit {
+    id: number;
+    building_id: number;
+    floor_id: number;
+    unit_no: string;
+    category: string;
+    type: string;
+    business_use: string | null;
+    frontage_ft: string | null;
+    power_load_kw: string | null;
+    size_sqft: string | null;
+    bedrooms: number | null;
+    bathrooms: number | null;
+    balconies: number | null;
+    facing: string | null;
+    base_rent: string;
+    service_charge: string;
+    furnishing: string;
+    status: string;
+    notes: string | null;
+}
+
+const props = defineProps<{
+    unit: Unit | null;
+    buildings: { id: number; code: string; name: string; type: string; floors: { id: number; name: string }[] }[];
+    options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; statuses: string[]; furnishing: string[] };
+    defaultBuildingId: number | null;
+}>();
+
+const { t } = useI18n();
+const editing = computed(() => props.unit !== null);
+
+const form = useForm({
+    building_id: (props.unit?.building_id ?? props.defaultBuildingId ?? '') as number | string,
+    floor_id: (props.unit?.floor_id ?? '') as number | string,
+    unit_no: props.unit?.unit_no ?? '',
+    category: props.unit?.category ?? 'residential',
+    type: props.unit?.type ?? 'flat',
+    business_use: props.unit?.business_use ?? '',
+    frontage_ft: props.unit?.frontage_ft ?? '',
+    power_load_kw: props.unit?.power_load_kw ?? '',
+    size_sqft: props.unit?.size_sqft ?? '',
+    bedrooms: props.unit?.bedrooms ?? '',
+    bathrooms: props.unit?.bathrooms ?? '',
+    balconies: props.unit?.balconies ?? '',
+    facing: props.unit?.facing ?? '',
+    base_rent: props.unit?.base_rent ?? '0',
+    service_charge: props.unit?.service_charge ?? '0',
+    furnishing: props.unit?.furnishing ?? 'unfurnished',
+    status: props.unit?.status ?? 'vacant',
+    notes: props.unit?.notes ?? '',
+});
+
+const floors = computed(() => props.buildings.find((b) => b.id === Number(form.building_id))?.floors ?? []);
+const types = computed(() => props.options.typesByCategory[form.category] ?? props.options.types);
+const showResidential = computed(() => form.category !== 'commercial');
+const showCommercial = computed(() => form.category !== 'residential');
+
+watch(
+    () => form.building_id,
+    () => {
+        if (!floors.value.some((f) => f.id === Number(form.floor_id))) form.floor_id = '';
+        // a new unit starts in the kind of its building (a mixed building can hold both: stay as chosen)
+        const type = props.buildings.find((b) => b.id === Number(form.building_id))?.type;
+        if (!editing.value && (type === 'residential' || type === 'commercial')) form.category = type;
+    },
+    { immediate: !editing.value && props.defaultBuildingId !== null },
+);
+
+// Keep the unit type in line with the category.
+watch(
+    () => form.category,
+    () => {
+        if (!types.value.includes(form.type)) form.type = types.value[0];
+    },
+);
+
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.dashboard'), href: '/dashboard' },
+    { title: t('nav.rental.units'), href: '/rental/units' },
+    { title: editing.value ? t('common.edit') : t('units.add'), href: '#' },
+]);
+
+const submit = () => {
+    if (props.unit) form.put(route('rental.units.update', props.unit.id));
+    else form.post(route('rental.units.store'));
+};
+</script>
+
+<template>
+    <Head :title="editing ? t('common.edit') : t('units.add')" />
+
+    <AppLayout :breadcrumbs="breadcrumbs">
+        <form class="flex flex-col gap-4 p-4" @submit.prevent="submit">
+            <h1 class="text-2xl font-semibold">{{ editing ? t('common.edit') : t('units.add') }}</h1>
+
+            <Card>
+                <CardHeader><CardTitle>{{ t('category.label') }}</CardTitle></CardHeader>
+                <CardContent class="grid gap-2">
+                    <CategoryPicker v-model="form.category" :categories="options.categories" kind="unit" />
+                    <p v-if="form.errors.category" class="text-sm text-destructive">{{ form.errors.category }}</p>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader><CardTitle>{{ t('units.section_basic') }}</CardTitle></CardHeader>
+                <CardContent class="grid gap-4 md:grid-cols-3">
+                    <FormField :label="t('units.building')" for="building_id" :error="form.errors.building_id">
+                        <FormSelect id="building_id" v-model="form.building_id" :placeholder="t('common.select')" :disabled="editing">
+                            <option v-for="b in buildings" :key="b.id" :value="b.id">{{ b.name }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('units.floor')" for="floor_id" :error="form.errors.floor_id">
+                        <FormSelect id="floor_id" v-model="form.floor_id" :placeholder="t('common.select')">
+                            <option v-for="f in floors" :key="f.id" :value="f.id">{{ f.name }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('units.unit_no')" for="unit_no" :error="form.errors.unit_no">
+                        <Input id="unit_no" v-model="form.unit_no" required />
+                    </FormField>
+                    <FormField :label="t('units.type')" for="type" :error="form.errors.type">
+                        <FormSelect id="type" v-model="form.type">
+                            <option v-for="o in types" :key="o" :value="o">{{ t(`enums.unit_type.${o}`) }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('common.status')" for="status" :error="form.errors.status">
+                        <FormSelect id="status" v-model="form.status">
+                            <option v-for="o in options.statuses" :key="o" :value="o">{{ t(`enums.unit_status.${o}`) }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('units.size')" for="size" :error="form.errors.size_sqft">
+                        <Input id="size" type="number" step="0.01" min="0" v-model="form.size_sqft" />
+                    </FormField>
+                </CardContent>
+            </Card>
+
+            <Card v-if="showResidential">
+                <CardHeader><CardTitle>{{ t('units.section_residential') }}</CardTitle></CardHeader>
+                <CardContent class="grid gap-4 md:grid-cols-3">
+                    <FormField :label="t('units.bedrooms')" for="bedrooms" :error="form.errors.bedrooms">
+                        <Input id="bedrooms" type="number" min="0" v-model="form.bedrooms" />
+                    </FormField>
+                    <FormField :label="t('units.bathrooms')" for="bathrooms" :error="form.errors.bathrooms">
+                        <Input id="bathrooms" type="number" min="0" v-model="form.bathrooms" />
+                    </FormField>
+                    <FormField :label="t('units.balconies')" for="balconies" :error="form.errors.balconies">
+                        <Input id="balconies" type="number" min="0" v-model="form.balconies" />
+                    </FormField>
+                    <FormField :label="t('units.facing')" for="facing" :error="form.errors.facing">
+                        <Input id="facing" v-model="form.facing" />
+                    </FormField>
+                    <FormField :label="t('units.furnishing')" for="furnishing" :error="form.errors.furnishing">
+                        <FormSelect id="furnishing" v-model="form.furnishing">
+                            <option v-for="o in options.furnishing" :key="o" :value="o">{{ t(`enums.furnishing.${o}`) }}</option>
+                        </FormSelect>
+                    </FormField>
+                </CardContent>
+            </Card>
+
+            <Card v-if="showCommercial">
+                <CardHeader><CardTitle>{{ t('units.section_commercial') }}</CardTitle></CardHeader>
+                <CardContent class="grid gap-4 md:grid-cols-3">
+                    <FormField :label="t('units.business_use')" for="business_use" :error="form.errors.business_use">
+                        <Input id="business_use" v-model="form.business_use" :placeholder="t('units.business_use_hint')" />
+                    </FormField>
+                    <FormField :label="t('units.frontage')" for="frontage_ft" :error="form.errors.frontage_ft">
+                        <Input id="frontage_ft" type="number" step="0.01" min="0" v-model="form.frontage_ft" />
+                    </FormField>
+                    <FormField :label="t('units.power_load')" for="power_load_kw" :error="form.errors.power_load_kw">
+                        <Input id="power_load_kw" type="number" step="0.01" min="0" v-model="form.power_load_kw" />
+                    </FormField>
+                    <template v-if="!showResidential">
+                        <FormField :label="t('units.washrooms')" for="bathrooms_c" :error="form.errors.bathrooms">
+                            <Input id="bathrooms_c" type="number" min="0" v-model="form.bathrooms" />
+                        </FormField>
+                        <FormField :label="t('units.facing')" for="facing_c" :error="form.errors.facing">
+                            <Input id="facing_c" v-model="form.facing" />
+                        </FormField>
+                        <FormField :label="t('units.furnishing')" for="furnishing_c" :error="form.errors.furnishing">
+                            <FormSelect id="furnishing_c" v-model="form.furnishing">
+                                <option v-for="o in options.furnishing" :key="o" :value="o">{{ t(`enums.furnishing.${o}`) }}</option>
+                            </FormSelect>
+                        </FormField>
+                    </template>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader><CardTitle>{{ t('units.section_rent') }}</CardTitle></CardHeader>
+                <CardContent class="grid gap-4 md:grid-cols-3">
+                    <FormField :label="t('units.base_rent')" for="base_rent" :error="form.errors.base_rent">
+                        <Input id="base_rent" type="number" step="0.01" min="0" v-model="form.base_rent" required />
+                    </FormField>
+                    <FormField :label="t('units.service_charge')" for="service_charge" :error="form.errors.service_charge">
+                        <Input id="service_charge" type="number" step="0.01" min="0" v-model="form.service_charge" required />
+                    </FormField>
+                    <FormField :label="t('common.notes')" for="notes" :error="form.errors.notes">
+                        <Input id="notes" v-model="form.notes" />
+                    </FormField>
+                </CardContent>
+            </Card>
+
+            <div class="flex gap-2">
+                <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                <Button as-child variant="outline">
+                    <Link :href="route('rental.units.index')">{{ t('common.cancel') }}</Link>
+                </Button>
+            </div>
+        </form>
+    </AppLayout>
+</template>

@@ -1,0 +1,206 @@
+<?php
+
+namespace Modules\Rental\Http\Controllers;
+
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use Modules\Core\Models\Building;
+use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
+use Illuminate\Validation\ValidationException;
+use Modules\Rental\Models\Floor;
+use Modules\Rental\Models\Lease;
+use Modules\Rental\Models\Unit;
+
+class UnitController
+{
+    use ScopesBuildings;
+
+    public function index(Request $request): Response
+    {
+        $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
+
+        $units = Unit::query()
+            ->inBuildings($visibleIds)
+            ->with(['building:id,code,name', 'floor:id,name,level_no'])
+            ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
+            ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
+            ->when($request->string('category')->toString(), fn ($q, $c) => $q->where('category', $c))
+            ->when($request->string('search')->trim()->toString(), fn ($q, $s) => $q->where('unit_no', 'like', "%{$s}%"))
+            ->orderBy('building_id')
+            ->orderBy('floor_id')
+            ->orderBy('unit_no')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (Unit $u) => [
+                'id' => $u->id,
+                'unit_no' => $u->unit_no,
+                'building' => $u->building?->name,
+                'floor' => $u->floor?->name,
+                'category' => $u->category,
+                'type' => $u->type,
+                'business_use' => $u->business_use,
+                'size_sqft' => $u->size_sqft,
+                'base_rent' => $u->base_rent,
+                'status' => $u->status,
+            ]);
+
+        return Inertia::render('Rental/Units/Index', [
+            'units' => $units,
+            'filters' => $request->only('building_id', 'status', 'search', 'category'),
+            'categories' => Unit::CATEGORIES,
+            'buildings' => $this->buildingOptions($request, withFloors: false),
+            'statuses' => Unit::STATUSES,
+            'canManage' => $request->user()->can('rental.units.manage'),
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return Inertia::render('Rental/Units/Form', [
+            'unit' => null,
+            'buildings' => $this->buildingOptions($request),
+            'options' => $this->options(),
+            'defaultBuildingId' => $request->integer('building_id') ?: null,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $data['vacant_since'] = $data['status'] === 'vacant' ? now()->toDateString() : null;
+
+        Unit::create($data);
+
+        return redirect()->route('rental.units.index')->with('success', 'Unit created.');
+    }
+
+    public function edit(Request $request, Unit $unit): Response
+    {
+        $this->authorizeBuilding($request, $unit->building_id);
+
+        return Inertia::render('Rental/Units/Form', [
+            'unit' => $unit->only([
+                'id', 'building_id', 'floor_id', 'unit_no', 'category', 'type', 'business_use', 'frontage_ft', 'power_load_kw', 'size_sqft', 'bedrooms', 'bathrooms', 'balconies',
+                'facing', 'base_rent', 'service_charge', 'furnishing', 'status', 'notes',
+            ]),
+            'buildings' => $this->buildingOptions($request),
+            'options' => $this->options(),
+            'defaultBuildingId' => null,
+        ]);
+    }
+
+    public function update(Request $request, Unit $unit): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $unit->building_id);
+
+        $data = $this->validated($request, $unit);
+
+        // Status of a leased unit is driven by its lease (activate / terminate), not edited by hand.
+        if ($data['status'] !== 'occupied' && Lease::where('unit_id', $unit->id)->whereIn('status', Lease::HOLDING)->exists()) {
+            throw ValidationException::withMessages(['status' => 'This unit has an active lease. Terminate the lease first.']);
+        }
+
+        if ($unit->status !== 'vacant' && $data['status'] === 'vacant') {
+            $data['vacant_since'] = now()->toDateString();
+        } elseif ($data['status'] !== 'vacant') {
+            $data['vacant_since'] = null;
+        }
+
+        $unit->update($data);
+
+        return redirect()->route('rental.units.index')->with('success', 'Unit updated.');
+    }
+
+    public function destroy(Request $request, Unit $unit): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $unit->building_id);
+
+        if ($unit->status === 'occupied') {
+            return back()->with('error', 'An occupied unit cannot be deleted.');
+        }
+
+        $unit->delete();
+
+        return redirect()->route('rental.units.index')->with('success', 'Unit deleted.');
+    }
+
+    private function buildingOptions(Request $request, bool $withFloors = true): array
+    {
+        $buildings = $this->visibleBuildings($request)->orderBy('name')->get();
+
+        $floors = $withFloors
+            ? Floor::query()->whereIn('building_id', $buildings->pluck('id'))->orderByDesc('level_no')->get(['id', 'building_id', 'name'])->groupBy('building_id')
+            : collect();
+
+        return $buildings->map(fn (Building $b) => array_filter([
+            'id' => $b->id,
+            'code' => $b->code,
+            'name' => $b->name,
+            'type' => $b->type,
+            'floors' => $withFloors ? ($floors[$b->id] ?? collect())->map->only(['id', 'name'])->values() : null,
+        ], fn ($v) => $v !== null))->all();
+    }
+
+    private function options(): array
+    {
+        return [
+            'categories' => Unit::CATEGORIES,
+            'typesByCategory' => Unit::TYPES_BY_CATEGORY,
+            'types' => Unit::TYPES,
+            'statuses' => Unit::STATUSES,
+            'furnishing' => Unit::FURNISHING,
+        ];
+    }
+
+    private function validated(Request $request, ?Unit $unit = null): array
+    {
+        $buildingId = (int) $request->input('building_id');
+        $this->authorizeBuilding($request, $buildingId);
+
+        $data = $request->validate([
+            'building_id' => ['required', 'integer'],
+            'floor_id' => [
+                'required', 'integer',
+                Rule::exists('rental_floors', 'id')->where('building_id', $buildingId),
+            ],
+            'unit_no' => [
+                'required', 'string', 'max:20',
+                Rule::unique('rental_units', 'unit_no')->where('building_id', $buildingId)->ignore($unit?->id),
+            ],
+            'category' => ['sometimes', Rule::in(Unit::CATEGORIES)],
+            'type' => ['required', Rule::in(Unit::TYPES)],
+            'business_use' => ['nullable', 'string', 'max:60'],
+            'frontage_ft' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'power_load_kw' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'size_sqft' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'bedrooms' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'bathrooms' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'balconies' => ['nullable', 'integer', 'min:0', 'max:50'],
+            'facing' => ['nullable', 'string', 'max:20'],
+            'base_rent' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'service_charge' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'furnishing' => ['required', Rule::in(Unit::FURNISHING)],
+            'status' => ['required', Rule::in(Unit::STATUSES)],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        // The type has to fit the category; details of the other kind of unit are dropped.
+        $data['category'] ??= Unit::categoryFor($data['type']);
+        if (! in_array($data['type'], Unit::TYPES_BY_CATEGORY[$data['category']], true)) {
+            throw ValidationException::withMessages(['type' => 'This type does not fit the category.']);
+        }
+        foreach ($data['category'] === 'residential' ? Unit::COMMERCIAL_FIELDS : ($data['category'] === 'commercial' ? Unit::RESIDENTIAL_FIELDS : []) as $field) {
+            $data[$field] = null;
+        }
+
+        // building of an existing unit never changes (floors/leases hang off it)
+        if ($unit && $unit->building_id !== $buildingId) {
+            abort(422, 'Building cannot be changed.');
+        }
+
+        return $data;
+    }
+}
