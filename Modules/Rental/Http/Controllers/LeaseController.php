@@ -155,7 +155,7 @@ class LeaseController
                 ...$lease->only([
                     'id', 'lease_no', 'status', 'rent', 'service_charge', 'advance_amount', 'advance_adjust_rule',
                     'increment_pct', 'increment_cycle_months', 'due_day', 'grace_days', 'late_fee_rule',
-                    'notice_period_days', 'termination_reason',
+                    'notice_period_days', 'termination_reason', 'doc_url',
                 ]),
                 'start_date' => $lease->start_date->toDateString(),
                 'end_date' => $lease->end_date->toDateString(),
@@ -174,6 +174,7 @@ class LeaseController
                 'id' => $c->id, 'amount' => $c->amount, 'name' => $c->chargeType->name, 'name_bn' => $c->chargeType->name_bn,
             ]),
             'chargeTypes' => ChargeType::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'name_bn', 'default_amount']),
+            'lateFeeTypes' => Lease::LATE_FEE_TYPES,
             'today' => now()->toDateString(),
             'canManage' => $request->user()->can('rental.leases.manage'),
             'notice' => $lease->planned_move_out ? [
@@ -257,7 +258,7 @@ class LeaseController
 
         $data = $request->validate([
             'given_on' => ['required', 'date', 'before_or_equal:today'],
-            'move_out_on' => ['required', 'date'],
+            'move_out_on' => ['required', 'date', 'after_or_equal:given_on'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
         $this->leases->giveNotice($lease, $data);
@@ -285,6 +286,32 @@ class LeaseController
         $this->leases->changeRent($lease, $data['new_rent'], $data['effective_on'], $data['note'] ?? null, $request->user());
 
         return back()->with('success', 'Rent changed. Bills already issued are not touched.');
+    }
+
+    public function updateTerms(Request $request, Lease $lease): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $lease->building_id);
+
+        $rules = [
+            'due_day' => ['required', 'integer', 'min:1', 'max:28'],
+            'grace_days' => ['required', 'integer', 'min:0', 'max:60'],
+            'late_fee_type' => ['nullable', Rule::in(Lease::LATE_FEE_TYPES)],
+            'late_fee_value' => ['nullable', 'numeric', 'min:0', 'max:999999999', 'required_with:late_fee_type'],
+            'doc_url' => ['nullable', 'string', 'max:255'],
+        ];
+        if ($lease->status === 'draft') {
+            $rules['end_date'] = ['required', 'date', 'after:'.$lease->start_date->toDateString()];
+        }
+
+        $data = $request->validate($rules);
+        $data['late_fee_rule'] = ! empty($data['late_fee_type'])
+            ? ['type' => $data['late_fee_type'], 'value' => (float) $data['late_fee_value']]
+            : null;
+        unset($data['late_fee_type'], $data['late_fee_value']);
+
+        $this->leases->updateTerms($lease, $data);
+
+        return back()->with('success', 'Lease terms updated.');
     }
 
     public function moveOut(Request $request, Lease $lease): Response

@@ -25,8 +25,14 @@ use Modules\Core\Reports\ExpenseReport;
 use Modules\Core\Services\ReportRegistry;
 use Modules\Core\Services\LedgerReportService;
 use Modules\Core\Support\Money;
+use Modules\Construction\Services\BudgetService as ConsBudgetService;
+use Modules\Construction\Services\MaterialService;
 use Modules\Core\Events\ApprovalDecided;
+use Modules\Core\Events\ApprovalUnapproved;
 use Modules\Core\Listeners\AssignOwnerToFirstUser;
+use Modules\Core\Services\BudgetService;
+use Modules\Core\Services\ExpenseService;
+use Modules\Core\Services\PettyCashService;
 use Modules\Core\Services\PurchaseOrderService;
 use Modules\Core\Services\Sms\HttpGateway;
 use Modules\Core\Services\Sms\LogGateway;
@@ -83,13 +89,38 @@ class CoreServiceProvider extends ServiceProvider
             $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
         });
 
-        // A decided approval tells its owner (today: purchase orders) what to do next.
-        Event::listen(ApprovalDecided::class, fn (ApprovalDecided $e) => $this->app->make(PurchaseOrderService::class)->onDecided($e->approval));
+        // A decided approval tells its subject (PO / expense / requisition …) what to do next.
+        Event::listen(ApprovalDecided::class, function (ApprovalDecided $e) {
+            match ($e->approval->type) {
+                'purchase_order', 'purchase_requisition' => $this->app->make(PurchaseOrderService::class)->onDecided($e->approval),
+                'expense' => $this->app->make(ExpenseService::class)->onDecided($e->approval),
+                'requisition' => $this->app->make(MaterialService::class)->onDecided($e->approval),
+                'petty_cash' => $this->app->make(PettyCashService::class)->onDecided($e->approval),
+                'core_budget' => $this->app->make(BudgetService::class)->onDecided($e->approval),
+                'budget', 'budget_transfer' => $this->app->make(ConsBudgetService::class)->onDecided($e->approval),
+                default => null,
+            };
+        });
+
+        // Final-chain unapprove puts the subject back to waiting.
+        Event::listen(ApprovalUnapproved::class, function (ApprovalUnapproved $e) {
+            match ($e->approval->type) {
+                'purchase_order', 'purchase_requisition' => $this->app->make(PurchaseOrderService::class)->onUnapproved($e->approval),
+                'expense' => $this->app->make(ExpenseService::class)->onUnapproved($e->approval),
+                'requisition' => $this->app->make(MaterialService::class)->onUnapproved($e->approval),
+                'petty_cash' => $this->app->make(PettyCashService::class)->onUnapproved($e->approval),
+                'core_budget' => $this->app->make(BudgetService::class)->onUnapproved($e->approval),
+                'budget', 'budget_transfer' => $this->app->make(ConsBudgetService::class)->onUnapproved($e->approval),
+                default => null,
+            };
+        });
 
         // The books follow the records: an approved expense, money given to / taken back from the petty cash box.
         $ledger = $this->app->make(LedgerRegistry::class);
         $ledger->register('expense', Expense::class, ExpensePoster::class);
         $ledger->register('petty', PettyCashTxn::class, PettyCashPoster::class);
+        // Payroll / advances post through Expense (Staff & Salary category) — no separate poster.
+        // Cheque register tracks bank clearing; rent/expense money is posted when the receipt/expense is saved.
         $ledger->addCheck(fn () => [[
             'key' => 'petty', 'label' => 'Petty cash',
             'books' => $this->app->make(LedgerReportService::class)->balanceOf('petty'),

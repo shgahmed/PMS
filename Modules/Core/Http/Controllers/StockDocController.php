@@ -8,11 +8,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Item;
+use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\StockBalance;
 use Modules\Core\Models\StockDoc;
 use Modules\Core\Models\Store;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Services\StockService;
+use Modules\Core\Support\InventoryAbility;
 
 /** Goods received, issued, transferred and adjusted. */
 class StockDocController
@@ -26,6 +28,104 @@ class StockDocController
         $ids = Store::query()->visibleTo($request->user())->select('core_stores.id');
 
         return StockDoc::query()->where(fn ($q) => $q->whereIn('store_id', $ids)->orWhereIn('to_store_id', $ids));
+    }
+
+    private function authorizeDocType(Request $request, string $type): void
+    {
+        $user = $request->user();
+        $ok = match ($type) {
+            'receipt' => InventoryAbility::canReceive($user) || InventoryAbility::canManage($user),
+            'issue' => InventoryAbility::canIssue($user),
+            'transfer', 'adjustment' => InventoryAbility::canManage($user),
+            default => false,
+        };
+        abort_unless($ok, 403);
+    }
+
+    public function receiveIndex(Request $request): Response
+    {
+        abort_unless(InventoryAbility::canReceive($request->user()), 403);
+
+        $user = $request->user();
+        $canReceive = InventoryAbility::canReceive($user);
+
+        $orders = PurchaseOrder::query()->visibleTo($user)
+            ->whereIn('status', PurchaseOrder::RECEIVABLE)
+            ->with(['vendor:id,name', 'store:id,name', 'lines'])
+            ->orderByDesc('order_date')->orderByDesc('id')
+            ->paginate(25, ['*'], 'orders_page')->withQueryString()
+            ->through(fn (PurchaseOrder $p) => [
+                'id' => $p->id,
+                'po_no' => $p->po_no,
+                'status' => $p->status,
+                'order_date' => $p->order_date->toDateString(),
+                'expected_on' => $p->expected_on?->toDateString(),
+                'vendor' => $p->vendor?->name,
+                'store' => $p->store?->name,
+                'remaining_lines' => $p->lines->filter(fn ($l) => $l->remaining() > 0)->count(),
+                'remaining_qty' => (float) $p->lines->sum(fn ($l) => $l->remaining()),
+            ]);
+
+        $receipts = $this->visibleDocs($request)
+            ->where('type', 'receipt')
+            ->with(['store:id,name', 'vendor:id,name', 'purchaseOrder:id,po_no', 'creator:id,name'])
+            ->withCount('lines')
+            ->orderByDesc('date')->orderByDesc('id')
+            ->paginate(25, ['*'], 'receipts_page')->withQueryString()
+            ->through(fn (StockDoc $d) => [
+                'id' => $d->id,
+                'doc_no' => $d->doc_no,
+                'date' => $d->date->toDateString(),
+                'store' => $d->store?->name,
+                'vendor' => $d->vendor?->name,
+                'po_no' => $d->purchaseOrder?->po_no,
+                'lines' => $d->lines_count,
+                'total' => (float) $d->total_value,
+                'by' => $d->creator?->name,
+            ]);
+
+        return Inertia::render('Core/Inventory/Receive', [
+            'orders' => $orders,
+            'receipts' => $receipts,
+            'can' => [
+                'receive' => $canReceive,
+            ],
+        ]);
+    }
+
+    public function issueIndex(Request $request): Response
+    {
+        abort_unless(InventoryAbility::canIssue($request->user()), 403);
+
+        $user = $request->user();
+
+        $issues = $this->visibleDocs($request)
+            ->where('type', 'issue')
+            ->when($request->integer('store_id'), fn ($q, $id) => $q->where('store_id', $id))
+            ->when($request->string('from')->toString(), fn ($q, $d) => $q->whereDate('date', '>=', $d))
+            ->when($request->string('to')->toString(), fn ($q, $d) => $q->whereDate('date', '<=', $d))
+            ->when($request->string('search')->trim()->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('doc_no', 'like', "%{$s}%")->orWhere('purpose', 'like', "%{$s}%")))
+            ->with(['store:id,name', 'building:id,name', 'creator:id,name'])
+            ->withCount('lines')
+            ->orderByDesc('date')->orderByDesc('id')
+            ->paginate(25)->withQueryString()
+            ->through(fn (StockDoc $d) => [
+                'id' => $d->id,
+                'doc_no' => $d->doc_no,
+                'date' => $d->date->toDateString(),
+                'store' => $d->store?->name,
+                'building' => $d->building?->name,
+                'purpose' => $d->purpose,
+                'lines' => $d->lines_count,
+                'total' => (float) $d->total_value,
+                'by' => $d->creator?->name,
+            ]);
+
+        return Inertia::render('Core/Inventory/Issue', [
+            'issues' => $issues,
+            'stores' => Store::query()->visibleTo($user)->orderBy('name')->get(['core_stores.id', 'name']),
+            'filters' => $request->only('store_id', 'from', 'to', 'search'),
+        ]);
     }
 
     public function index(Request $request): Response
@@ -65,6 +165,7 @@ class StockDocController
     public function create(Request $request, string $type): Response
     {
         abort_unless(in_array($type, StockDoc::TYPES, true), 404);
+        $this->authorizeDocType($request, $type);
 
         $stores = Store::query()->visibleTo($request->user())->where('is_active', true)->with('building:id,name')->orderBy('name')->get();
 
@@ -90,6 +191,7 @@ class StockDocController
     public function store(Request $request, string $type): RedirectResponse
     {
         abort_unless(in_array($type, StockDoc::TYPES, true), 404);
+        $this->authorizeDocType($request, $type);
 
         $rules = [
             'store_id' => ['required', 'integer', 'exists:core_stores,id'],
@@ -126,6 +228,7 @@ class StockDocController
 
     public function show(Request $request, StockDoc $doc): Response
     {
+        abort_unless(InventoryAbility::canAccess($request->user()) || InventoryAbility::canManage($request->user()), 403);
         abort_unless($this->visibleDocs($request)->whereKey($doc->id)->exists(), 403);
 
         $doc->load(['store:id,name', 'toStore:id,name', 'vendor:id,name', 'building:id,name', 'creator:id,name', 'lines.item:id,code,name,unit']);

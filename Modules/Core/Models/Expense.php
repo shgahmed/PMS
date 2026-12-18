@@ -4,8 +4,10 @@ namespace Modules\Core\Models;
 
 use Modules\Core\Support\Auditable;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Core\Database\Factories\ExpenseFactory;
 
 /**
  * status: pending -> approved | rejected ; pending/approved -> cancelled
@@ -13,7 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Expense extends Model
 {
-    use Auditable;
+    /** @use HasFactory<ExpenseFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): ExpenseFactory
+    {
+        return ExpenseFactory::new();
+    }
 
     public const METHODS = ['cash', 'bkash', 'nagad', 'bank', 'cheque', 'petty_cash'];
 

@@ -11,14 +11,18 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Models\VendorContract;
+use Modules\Core\Services\MasterDataService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** AMC, service, insurance and licence agreements with vendors, and when they run out. */
 class VendorContractController
 {
     use ScopesBuildings;
+
+    public function __construct(private readonly MasterDataService $master) {}
 
     private const FIELDS = ['vendor_id', 'building_id', 'type', 'title', 'contract_no', 'amount', 'billing_cycle', 'remind_days', 'notes'];
 
@@ -67,7 +71,7 @@ class VendorContractController
             'counts' => ['expired' => $counts['expired'] ?? 0, 'expiring' => $counts['expiring'] ?? 0],
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'vendors' => Vendor::query()->orderBy('name')->get(['id', 'name']),
-            'types' => VendorContract::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_VENDOR_CONTRACT_TYPE),
             'filters' => ['view' => $view] + $request->only('building_id', 'vendor_id', 'type', 'search'),
         ]);
     }
@@ -189,7 +193,7 @@ class VendorContractController
             'vendors' => Vendor::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'buildings' => $this->visibleBuildings($request)->where('is_active', true)->orderBy('name')->get(['core_buildings.id', 'name']),
             'seesAll' => Building::seesAll($request->user()),
-            'types' => VendorContract::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_VENDOR_CONTRACT_TYPE),
             'cycles' => VendorContract::CYCLES,
         ];
     }
@@ -200,7 +204,7 @@ class VendorContractController
         return Arr::except($request->validate([
             'vendor_id' => ['required', 'integer', 'exists:core_vendors,id'],
             'building_id' => ['nullable', 'integer', 'exists:core_buildings,id'],
-            'type' => ['required', Rule::in(VendorContract::TYPES)],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_VENDOR_CONTRACT_TYPE))],
             'title' => ['required', 'string', 'max:150'],
             'contract_no' => ['nullable', 'string', 'max:60'],
             'start_on' => ['required', 'date'],

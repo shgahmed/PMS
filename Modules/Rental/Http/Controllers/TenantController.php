@@ -9,6 +9,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Rental\Models\Bill;
+use Modules\Rental\Models\Complaint;
 use Modules\Rental\Models\Lease;
 use Modules\Rental\Models\Tenant;
 use Modules\Rental\Services\WhatsAppLink;
@@ -44,6 +46,37 @@ class TenantController
             'filters' => $request->only('search', 'type', 'category'),
             'categories' => Tenant::CATEGORIES,
             'types' => Tenant::TYPES,
+            'canManage' => $request->user()->can('rental.tenants.manage'),
+        ]);
+    }
+
+    public function show(Request $request, Tenant $tenant): Response
+    {
+        $leases = Lease::query()->where('tenant_id', $tenant->id)
+            ->with(['building:id,name', 'unit:id,unit_no'])
+            ->orderByDesc('id')->limit(20)->get()
+            ->map(fn (Lease $l) => [
+                'id' => $l->id, 'lease_no' => $l->lease_no, 'status' => $l->status,
+                'building' => $l->building?->name, 'unit_no' => $l->unit?->unit_no,
+                'start_date' => $l->start_date->toDateString(), 'end_date' => $l->end_date->toDateString(),
+                'rent' => (float) $l->rent,
+            ]);
+
+        $openBills = Bill::query()->where('tenant_id', $tenant->id)->whereIn('status', Bill::OPEN)->where('balance', '>', 0)->count();
+        $due = (float) Bill::query()->where('tenant_id', $tenant->id)->whereIn('status', Bill::OPEN)->sum('balance');
+        $openComplaints = Complaint::query()->where('tenant_id', $tenant->id)->whereIn('status', Complaint::ACTIVE)->count();
+        $pendingDocs = $tenant->documents()->where('status', 'pending')->count();
+
+        return Inertia::render('Rental/Tenants/Show', [
+            'tenant' => $tenant->only(['id', 'name', 'category', 'business_name', 'phone', 'alt_phone', 'whatsapp', 'email', 'nid', 'type', 'police_verification_status', 'blacklisted', 'sms_opt_out', 'notes'])
+                + ['wa' => $this->wa->forTenant($tenant)],
+            'leases' => $leases,
+            'stats' => [
+                'open_bills' => $openBills,
+                'due' => $due,
+                'open_complaints' => $openComplaints,
+                'pending_docs' => $pendingDocs,
+            ],
             'canManage' => $request->user()->can('rental.tenants.manage'),
         ]);
     }
@@ -123,7 +156,10 @@ class TenantController
             'spouse_name' => ['nullable', 'string', 'max:150'],
             'nid' => ['nullable', 'string', 'max:30'],
             'passport_no' => ['nullable', 'string', 'max:30'],
-            'phone' => ['required', 'string', 'max:30'],
+            'phone' => [
+                'required', 'string', 'max:30',
+                Rule::unique('rental_tenants', 'phone')->ignore($tenant?->id)->whereNull('deleted_at'),
+            ],
             'alt_phone' => ['nullable', 'string', 'max:30'],
             'whatsapp' => ['nullable', 'string', 'max:30'],
             'sms_opt_out' => ['sometimes', 'boolean'],

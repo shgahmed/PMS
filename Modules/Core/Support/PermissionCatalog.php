@@ -18,8 +18,12 @@ class PermissionCatalog
                 'users.manage', 'roles.manage', 'settings.manage', 'audit.view',
                 'reports.view',
                 'expenses.view', 'expenses.create', 'expenses.approve',
-                'vendors.manage', 'pettycash.manage', 'inventory.manage', 'staff.manage', 'payroll.manage', 'documents.manage',
-                'purchasing.manage', 'approvals.decide', 'attendance.self',
+                'vendors.manage', 'pettycash.manage',
+                'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count',
+                'staff.manage', 'payroll.manage', 'documents.manage',
+                'purchasing.manage', 'approvals.decide',
+                'requisitions.dept', 'requisitions.admin', 'requisitions.mgmt',
+                'attendance.self',
                 'ledger.view', 'ledger.manage', 'ledger.close', 'ledger.reopen',
                 'budget.view', 'budget.manage',
                 'investors.manage', 'investors.portal',
@@ -126,13 +130,13 @@ class PermissionCatalog
             ),
 
             'accountant' => array_merge(
-                self::module('core', ['reports.view', 'audit.view', 'expenses.view', 'expenses.create', 'expenses.approve', 'vendors.manage', 'pettycash.manage', 'staff.manage', 'payroll.manage', 'purchasing.manage', 'approvals.decide', 'ledger.view', 'ledger.manage', 'ledger.close', 'budget.view', 'vault.view', 'properties.view']),
+                self::module('core', ['reports.view', 'audit.view', 'expenses.view', 'expenses.create', 'expenses.approve', 'vendors.manage', 'pettycash.manage', 'staff.manage', 'payroll.manage', 'purchasing.manage', 'approvals.decide', 'requisitions.admin', 'requisitions.mgmt', 'ledger.view', 'ledger.manage', 'ledger.close', 'budget.view', 'vault.view', 'properties.view']),
                 self::module('rental', ['leases.view', 'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'payments.reverse', 'due.view', 'income.view', 'income.manage', 'reports.view', 'messages.view']),
                 self::module('construction', ['budget.view', 'materials.view', 'workorders.view', 'labour.view', 'reports.view']),
             ),
 
             'building_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'staff.manage', 'purchasing.manage', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage']),
+                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'staff.manage', 'purchasing.manage', 'requisitions.dept', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage']),
                 self::module('rental', [
                     'buildings.view', 'units.view', 'tenants.view', 'tenants.manage', 'leases.view', 'leases.manage',
                     'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'due.view', 'income.view', 'income.manage',
@@ -156,18 +160,18 @@ class PermissionCatalog
             'cleaner' => array_merge(self::module('core', ['attendance.self']), self::module('rental', ['checklist.view', 'checklist.fill'])),
 
             'project_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'purchasing.manage', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'reports.view']),
+                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'reports.view']),
                 // the budget is approved by the top, not by the person who spends it
                 self::module('construction', array_values(array_diff(self::permissions()['construction'], ['budget.approve']))),
             ),
 
             'site_engineer' => array_merge(
-                self::module('core', ['inventory.manage']),
-                self::module('construction', ['projects.view', 'materials.view', 'materials.manage', 'workorders.view', 'measurements.record', 'measurements.certify', 'labour.view', 'labour.manage', 'sitereport.fill', 'quality.manage', 'planning.manage']),
+                self::module('core', ['inventory.manage', 'inventory.issue', 'inventory.count']),
+                self::module('construction', ['projects.view', 'materials.view', 'materials.manage', 'workorders.view', 'measurements.record', 'measurements.certify', 'labour.view', 'labour.manage', 'sitereport.fill', 'quality.manage', 'planning.manage', 'reports.view']),
             ),
 
             'store_keeper' => array_merge(
-                self::module('core', ['inventory.manage', 'purchasing.manage']),
+                self::module('core', ['inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept']),
                 self::module('construction', ['projects.view', 'materials.view', 'materials.manage']),
             ),
 

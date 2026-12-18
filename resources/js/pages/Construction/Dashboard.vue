@@ -3,9 +3,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
+import { usePermission } from '@/composables/usePermission';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+const { can } = usePermission();
 
 defineProps<{
     today: string;
@@ -75,11 +78,19 @@ const bar = (s: string) => ({ ok: 'bg-primary', warn: 'bg-amber-500', over: 'bg-
                                     </td>
                                     <td class="px-4 py-2 text-right">{{ p.labour.present_today }}/{{ p.labour.workers }}</td>
                                     <td class="px-4 py-2 text-right"><div class="flex justify-end gap-1">
-                                        <Button as-child size="sm" variant="outline"><Link :href="route('construction.projects.reports', p.id)">{{ t('cdash.reports') }}</Link></Button>
+                                        <Button v-if="can('construction.reports.view')" as-child size="sm" variant="outline"><Link :href="route('construction.projects.reports', p.id)">{{ t('cdash.reports') }}</Link></Button>
                                         <Button as-child size="sm"><Link :href="route('construction.projects.show', p.id)">{{ t('common.view') }}</Link></Button>
                                     </div></td>
                                 </tr>
-                                <tr v-if="projects.length === 0"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
+                                <tr v-if="projects.length === 0">
+                                    <td colspan="5" class="px-4 py-10 text-center">
+                                        <p class="text-muted-foreground">{{ t('cdash.empty') }}</p>
+                                        <div class="mt-3 flex flex-wrap justify-center gap-2">
+                                            <Button as-child><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
+                                            <Button as-child variant="outline"><Link :href="route('construction.projects.index')">{{ t('cdash.view_projects') }}</Link></Button>
+                                        </div>
+                                    </td>
+                                </tr>
                             </tbody>
                         </table>
                     </CardContent>

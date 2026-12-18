@@ -17,6 +17,7 @@ interface UserRow {
     name: string;
     email: string;
     phone: string | null;
+    avatar: string | null;
     is_active: boolean;
     roles: string[];
     sees_all_buildings: boolean;
@@ -47,29 +48,71 @@ const form = useForm({
     password: '',
     roles: [] as string[],
     building_ids: [] as number[],
+    avatar: null as File | null,
 });
 
 const { can } = usePermission();
 const isOwner = computed(() => page.props.auth.roles.includes('owner'));
 
-// Edit name / e-mail / phone / password of one user, inside the table
+// Edit name / e-mail / phone / password / avatar of one user, inside the table
 const editingId = ref<number | null>(null);
-const edit = useForm({ name: '', email: '', phone: '', password: '' });
+const editPreview = ref<string | null>(null);
+const edit = useForm({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    avatar: null as File | null,
+    remove_avatar: false as boolean,
+});
+
+function onAvatar(ev: Event, target: 'create' | 'edit') {
+    const file = (ev.target as HTMLInputElement).files?.[0] ?? null;
+    if (target === 'create') {
+        form.avatar = file;
+    } else {
+        edit.avatar = file;
+        edit.remove_avatar = false;
+        editPreview.value = file ? URL.createObjectURL(file) : null;
+    }
+}
 
 function startEdit(u: UserRow) {
     edit.clearErrors();
-    edit.defaults({ name: u.name, email: u.email, phone: u.phone ?? '', password: '' }).reset();
+    edit.defaults({ name: u.name, email: u.email, phone: u.phone ?? '', password: '', avatar: null, remove_avatar: false }).reset();
+    editPreview.value = u.avatar;
     editingId.value = u.id;
 }
 
 function saveEdit(u: UserRow) {
-    edit.put(route('admin.users.details', u.id), { preserveScroll: true, onSuccess: () => (editingId.value = null) });
+    edit
+        .transform((data) => ({
+            _method: 'put',
+            name: data.name,
+            email: data.email,
+            phone: data.phone,
+            password: data.password || undefined,
+            remove_avatar: data.remove_avatar ? 1 : 0,
+            ...(data.avatar ? { avatar: data.avatar } : {}),
+        }))
+        .post(route('admin.users.details', u.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                editingId.value = null;
+                editPreview.value = null;
+            },
+        });
 }
 
 const submit = () => {
     form.post(route('admin.users.store'), {
+        forceFormData: true,
         preserveScroll: true,
-        onSuccess: () => form.reset(),
+        onSuccess: () => {
+            form.reset();
+            form.avatar = null;
+        },
     });
 };
 
@@ -125,6 +168,12 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                             <Input id="password" type="password" v-model="form.password" required />
                             <InputError :message="form.errors.password" />
                         </div>
+                        <div class="grid gap-1 md:col-span-2">
+                            <Label for="avatar">{{ t('users.avatar') }}</Label>
+                            <Input id="avatar" type="file" accept="image/png,image/jpeg,image/webp" @change="onAvatar($event, 'create')" />
+                            <p class="text-xs text-muted-foreground">{{ t('users.avatar_hint') }}</p>
+                            <InputError :message="form.errors.avatar" />
+                        </div>
                         <div class="grid gap-2 md:col-span-2">
                             <Label>{{ t('common.roles') }}</Label>
                             <div class="flex flex-wrap gap-3">
@@ -174,23 +223,65 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                             <tr v-for="u in users" :key="u.id" class="border-b align-top last:border-0">
                                 <td class="px-4 py-2">
                                     <template v-if="editingId !== u.id">
-                                        <div class="font-medium">{{ u.name }}</div>
-                                        <div class="text-xs text-muted-foreground">{{ u.email }}</div>
-                                        <div v-if="u.phone" class="text-xs text-muted-foreground">{{ u.phone }}</div>
-                                        <div class="text-xs text-muted-foreground">{{ t('users.last_login') }}: {{ u.last_login_at ?? t('users.never') }}</div>
-                                        <div class="mt-1 flex flex-wrap gap-1">
-                                            <Button size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="u.is_owner && !isOwner" @click="startEdit(u)">
-                                                {{ t('common.edit') }}
-                                            </Button>
-                                            <Button as-child size="sm" variant="outline" class="h-7 px-2 text-xs">
-                                                <Link :href="route('admin.users.permissions', u.id)">
-                                                    {{ t('users.permissions') }}
-                                                    <span v-if="u.overrides_count" class="ml-1 rounded bg-primary/10 px-1 text-primary">{{ u.overrides_count }}</span>
-                                                </Link>
-                                            </Button>
+                                        <div class="flex items-start gap-3">
+                                            <img
+                                                v-if="u.avatar"
+                                                :src="u.avatar"
+                                                :alt="u.name"
+                                                class="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-border"
+                                            />
+                                            <div
+                                                v-else
+                                                class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground"
+                                            >
+                                                {{ u.name.slice(0, 1).toUpperCase() }}
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="font-medium">{{ u.name }}</div>
+                                                <div class="text-xs text-muted-foreground">{{ u.email }}</div>
+                                                <div v-if="u.phone" class="text-xs text-muted-foreground">{{ u.phone }}</div>
+                                                <div class="text-xs text-muted-foreground">{{ t('users.last_login') }}: {{ u.last_login_at ?? t('users.never') }}</div>
+                                                <div class="mt-1 flex flex-wrap gap-1">
+                                                    <Button size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="u.is_owner && !isOwner" @click="startEdit(u)">
+                                                        {{ t('common.edit') }}
+                                                    </Button>
+                                                    <Button as-child size="sm" variant="outline" class="h-7 px-2 text-xs">
+                                                        <Link :href="route('admin.users.permissions', u.id)">
+                                                            {{ t('users.permissions') }}
+                                                            <span v-if="u.overrides_count" class="ml-1 rounded bg-primary/10 px-1 text-primary">{{ u.overrides_count }}</span>
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            </div>
                                         </div>
                                     </template>
                                     <form v-else class="grid min-w-56 gap-2" @submit.prevent="saveEdit(u)">
+                                        <div class="flex items-center gap-3">
+                                            <img
+                                                v-if="editPreview"
+                                                :src="editPreview"
+                                                alt=""
+                                                class="h-12 w-12 rounded-lg object-cover ring-1 ring-border"
+                                            />
+                                            <div
+                                                v-else
+                                                class="grid h-12 w-12 place-items-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground"
+                                            >
+                                                {{ edit.name.slice(0, 1).toUpperCase() || '?' }}
+                                            </div>
+                                            <div class="min-w-0 flex-1 space-y-1">
+                                                <Input type="file" accept="image/png,image/jpeg,image/webp" class="text-xs" @change="onAvatar($event, 'edit')" />
+                                                <button
+                                                    v-if="editPreview && !edit.remove_avatar"
+                                                    type="button"
+                                                    class="text-xs text-red-600 hover:underline"
+                                                    @click="edit.remove_avatar = true; edit.avatar = null; editPreview = null"
+                                                >
+                                                    {{ t('users.remove_avatar') }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <InputError :message="edit.errors.avatar" />
                                         <Input v-model="edit.name" :placeholder="t('common.name')" required />
                                         <InputError :message="edit.errors.name" />
                                         <Input v-model="edit.email" type="email" :placeholder="t('common.email')" required />
@@ -201,7 +292,7 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                                         <InputError :message="edit.errors.password" />
                                         <div class="flex gap-2">
                                             <Button type="submit" size="sm" :disabled="edit.processing">{{ t('common.save') }}</Button>
-                                            <Button type="button" size="sm" variant="outline" @click="editingId = null">{{ t('common.cancel') }}</Button>
+                                            <Button type="button" size="sm" variant="outline" @click="editingId = null; editPreview = null">{{ t('common.cancel') }}</Button>
                                         </div>
                                     </form>
                                 </td>

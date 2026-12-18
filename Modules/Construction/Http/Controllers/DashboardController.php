@@ -25,6 +25,23 @@ class DashboardController extends Controller
         return Inertia::render('Construction/Dashboard', $this->dashboard->for($request->user()));
     }
 
+    /** Pick a project for progress / cost reports. */
+    public function reportsIndex(Request $request): Response
+    {
+        $projects = Project::query()->visibleTo($request->user())->orderBy('name')->limit(300)->get();
+
+        return Inertia::render('Construction/Reports/Index', [
+            'projects' => $projects->map(fn (Project $p) => [
+                'id' => $p->id,
+                'code' => $p->code,
+                'name' => $p->name,
+                'status' => $p->status,
+                'progress' => (float) $p->progress,
+                'budget_total' => (float) $p->budget_total,
+            ])->values(),
+        ]);
+    }
+
     public function reports(Request $request, Project $project): Response
     {
         abort_unless(Project::query()->visibleTo($request->user())->whereKey($project->id)->exists(), 404);

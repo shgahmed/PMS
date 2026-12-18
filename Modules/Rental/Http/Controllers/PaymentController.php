@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\Bill;
 use Modules\Rental\Models\Lease;
@@ -18,7 +20,10 @@ class PaymentController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly PaymentService $payments) {}
+    public function __construct(
+        private readonly PaymentService $payments,
+        private readonly MasterDataService $master,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -54,7 +59,7 @@ class PaymentController
             'payments' => $payments,
             'filters' => $request->only('building_id', 'method', 'from', 'to', 'search'),
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'methods' => Payment::METHODS,
+            'methods' => $this->master->codes(MasterItem::TYPE_RENT_PAYMENT_METHOD),
             'canReceive' => $request->user()->can('rental.payments.receive'),
         ]);
     }
@@ -92,7 +97,7 @@ class PaymentController
             'tenants' => $tenants,
             'openBills' => $openBills,
             'selected' => ['building_id' => $buildingId, 'tenant_id' => $tenantId, 'bill_id' => $request->integer('bill_id') ?: null],
-            'methods' => Payment::METHODS,
+            'methods' => $this->master->codes(MasterItem::TYPE_RENT_PAYMENT_METHOD),
             'today' => now()->toDateString(),
         ]);
     }
@@ -105,7 +110,7 @@ class PaymentController
             'bill_id' => ['nullable', 'integer'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'date' => ['required', 'date', 'before_or_equal:today'],
-            'method' => ['required', Rule::in(Payment::METHODS)],
+            'method' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_RENT_PAYMENT_METHOD))],
             'ref_no' => ['nullable', 'string', 'max:80'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);

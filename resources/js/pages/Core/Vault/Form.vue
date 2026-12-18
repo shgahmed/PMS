@@ -26,7 +26,7 @@ const props = defineProps<{
         confidential: boolean;
         notes: string | null;
     } | null;
-    categories: string[];
+    categories: ({ code: string; label: string } | string)[];
     buildings: { id: number; name: string }[];
     headOffice: boolean;
     maxMb: number;
@@ -34,6 +34,9 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const categoryOptions = computed(() =>
+    props.categories.map((c) => (typeof c === 'string' ? { code: c, label: t(`vault.cat.${c}`, c) } : c)),
+);
 const editing = computed(() => props.document !== null);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
@@ -75,7 +78,7 @@ const submit = () => (d ? form.put(route('core.vault.update', d.id)) : form.post
                     <form class="grid gap-4 md:grid-cols-2" @submit.prevent="submit">
                         <FormField :label="t('vault.category')" for="v_cat" :error="form.errors.category">
                             <FormSelect id="v_cat" v-model="form.category" :placeholder="t('common.select')" required>
-                                <option v-for="c in categories" :key="c" :value="c">{{ t(`vault.cat.${c}`) }}</option>
+                                <option v-for="c in categoryOptions" :key="c.code" :value="c.code">{{ c.label }}</option>
                             </FormSelect>
                         </FormField>
                         <FormField :label="t('units.building')" for="v_building" :error="form.errors.building_id">

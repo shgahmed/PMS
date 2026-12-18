@@ -55,7 +55,7 @@ watch(groupActive, (active) => {
             <Collapsible v-model:open="open" as-child class="group/collapsible">
                 <SidebarMenuItem>
                     <CollapsibleTrigger as-child>
-                        <SidebarMenuButton :tooltip="label" :is-active="groupActive">
+                        <SidebarMenuButton :tooltip="label" :is-active="false">
                             <component :is="icon" v-if="icon" />
                             <span>{{ label }}</span>
                             <ChevronRight class="ml-auto size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />

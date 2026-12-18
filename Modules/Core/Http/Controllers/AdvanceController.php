@@ -8,9 +8,10 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
-use Modules\Core\Models\Expense;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Staff;
 use Modules\Core\Models\StaffAdvance;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\PayrollService;
 
 /** Salary advances. */
@@ -18,7 +19,16 @@ class AdvanceController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly PayrollService $payroll) {}
+    public function __construct(
+        private readonly PayrollService $payroll,
+        private readonly MasterDataService $master,
+    ) {}
+
+    /** @return list<string> */
+    private function payMethods(): array
+    {
+        return array_values(array_diff($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD), ['petty_cash']));
+    }
 
     public function index(Request $request): Response
     {
@@ -57,7 +67,7 @@ class AdvanceController
             'advances' => $advances,
             'staff' => (clone $visible)->where('is_active', true)->with('building:id,name')->orderBy('name')->get()
                 ->map(fn (Staff $s) => ['id' => $s->id, 'name' => $s->name, 'code' => $s->code, 'building' => $s->building?->name]),
-            'methods' => array_values(array_diff(Expense::METHODS, ['petty_cash'])),
+            'methods' => $this->payMethods(),
             'today' => today()->toDateString(),
             'filters' => $request->only('staff_id'),
         ]);
@@ -71,7 +81,7 @@ class AdvanceController
             'amount' => ['required', 'numeric', 'min:1', 'max:99999999'],
             'installment' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'reason' => ['nullable', 'string', 'max:255'],
-            'method' => ['required', Rule::in(array_diff(Expense::METHODS, ['petty_cash']))],
+            'method' => ['required', Rule::in($this->payMethods())],
         ]);
 
         $staff = Staff::query()->visibleTo($request->user())->findOrFail($data['staff_id']);

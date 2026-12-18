@@ -14,10 +14,13 @@ use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Building;
 use Modules\Core\Models\Expense;
 use Modules\Core\Models\ExpenseCategory;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\PettyCashAccount;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Models\VendorBill;
+use Modules\Core\Services\ApprovalService;
 use Modules\Core\Services\ExpenseService;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Support\Money;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -25,7 +28,11 @@ class ExpenseController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly ExpenseService $expenses) {}
+    public function __construct(
+        private readonly ExpenseService $expenses,
+        private readonly MasterDataService $master,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     /** Expenses of the buildings the user may see (head-office ones only for owner / GM). */
     private function visibleExpenses(Request $request): Builder
@@ -150,6 +157,7 @@ class ExpenseController
             'canEdit' => $expense->status === 'pending' && ($mine || $canApprove),
             'canCancel' => ($expense->status === 'pending' && ($mine || $canApprove)) || ($expense->status === 'approved' && $canApprove),
             'autoLimit' => Money::fmt(Money::cents(config('cpms.expense_approval_limit'))),
+            'approval_signatures' => $expense->status === 'approved' ? $this->approvals->signaturesFor($expense) : [],
         ]);
     }
 
@@ -191,7 +199,7 @@ class ExpenseController
     {
         $this->authorizeExpense($request, $expense);
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
-        $this->expenses->reject($expense, $data['reason']);
+        $this->expenses->reject($expense, $data['reason'], $request->user());
 
         return back()->with('success', 'Expense rejected.');
     }
@@ -266,7 +274,7 @@ class ExpenseController
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'categories' => ExpenseCategory::available()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_bn', 'type']),
             'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'methods' => Expense::METHODS,
+            'methods' => $this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD),
             'pettyAccounts' => $accounts,
             'seesAll' => Building::seesAll($user),
             'today' => now()->toDateString(),
@@ -286,7 +294,7 @@ class ExpenseController
             'date' => ['required', 'date', 'before_or_equal:today'],
             'description' => ['nullable', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'payment_method' => ['required', Rule::in(Expense::METHODS)],
+            'payment_method' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD))],
             'petty_cash_account_id' => ['nullable', 'required_if:payment_method,petty_cash', 'integer', 'exists:core_petty_cash_accounts,id'],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
             'notes' => ['nullable', 'string', 'max:2000'],

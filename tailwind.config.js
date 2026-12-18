@@ -14,6 +14,13 @@ export default {
             fontFamily: {
                 sans: ['Instrument Sans', 'Noto Sans Bengali', ...defaultTheme.fontFamily.sans],
             },
+            fontSize: {
+                xs: ['0.8125rem', { lineHeight: '1.2rem' }],
+                sm: ['0.9375rem', { lineHeight: '1.4rem' }],
+                base: ['1.0625rem', { lineHeight: '1.6rem' }],
+                lg: ['1.1875rem', { lineHeight: '1.75rem' }],
+                xl: ['1.3125rem', { lineHeight: '1.85rem' }],
+            },
             borderRadius: {
                 lg: 'var(--radius)',
                 md: 'calc(var(--radius) - 2px)',

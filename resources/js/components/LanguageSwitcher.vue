@@ -28,23 +28,23 @@ function switchTo(locale: string) {
 
 <template>
     <div
-        class="flex items-center gap-1 rounded-md p-0.5 text-xs"
-        :class="variant === 'sidebar' ? 'border border-white/15 bg-white/5' : 'border border-input'"
+        class="flex items-center gap-1 rounded-md p-0.5 text-sm"
+        :class="variant === 'sidebar' ? 'border border-white/25 bg-white/10' : 'border border-input'"
     >
-        <Languages class="ml-1 size-3.5" :class="variant === 'sidebar' ? 'text-sidebar-foreground/70' : 'text-muted-foreground'" />
+        <Languages class="ml-1 size-3.5 shrink-0" :class="variant === 'sidebar' ? 'text-white' : 'text-slate-700'" />
         <button
             v-for="[code, label] in locales"
             :key="code"
             type="button"
-            class="rounded px-2 py-1 font-medium transition-colors"
+            class="rounded px-2.5 py-1 font-semibold transition-colors"
             :class="
                 code === current
                     ? variant === 'sidebar'
-                        ? 'bg-sidebar-primary text-sidebar-primary-foreground'
+                        ? 'bg-[#9b1c2e] text-white shadow-sm'
                         : 'bg-primary text-primary-foreground'
                     : variant === 'sidebar'
-                      ? 'text-sidebar-foreground/70 hover:bg-white/10 hover:text-white'
-                      : 'text-muted-foreground hover:bg-accent'
+                      ? 'text-white hover:bg-white/15'
+                      : 'text-slate-800 hover:bg-accent'
             "
             @click="switchTo(code)"
         >

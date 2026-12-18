@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 use Modules\Core\Services\AccessService;
+use Modules\Core\Services\ApprovalService;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -46,9 +47,18 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
-                'user' => $user,
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'avatar' => $user->avatar,
+                    'email_verified_at' => $user->email_verified_at,
+                ] : null,
                 'roles' => fn () => $user ? $user->getRoleNames()->values() : [],
                 'permissions' => fn () => $this->permissionsFor($user),
+                'approvalPerson' => fn () => $user
+                    ? in_array((int) $user->id, app(ApprovalService::class)->allApprovalPersonIds(), true)
+                    : false,
             ],
             'alertsUnread' => fn () => $user ? $user->unreadNotifications()->count() : 0,
             // set only on the tenant portal pages

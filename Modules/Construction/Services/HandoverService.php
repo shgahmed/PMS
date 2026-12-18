@@ -15,9 +15,11 @@ use Modules\Core\Models\Account;
 use Modules\Core\Models\Building;
 use Modules\Core\Models\Expense;
 use Modules\Core\Models\JournalLine;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Notifications\Alert;
 use Modules\Core\Services\LedgerService;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Support\Money;
 use Modules\Rental\Models\Asset;
 use Modules\Rental\Models\Floor;
@@ -26,7 +28,7 @@ use Modules\Rental\Models\TaskTemplate;
 use Modules\Rental\Models\Unit;
 
 /**
- * Phase 5 v2.3: hand a completed project to Rental — building, floors/units, assets,
+ * Hand a completed project to Rental — building, floors/units, assets,
  * meters, investment cost, WIP→Fixed Asset, DLP timer.
  */
 class HandoverService
@@ -34,6 +36,7 @@ class HandoverService
     public function __construct(
         private readonly QualityService $quality,
         private readonly LedgerService $ledger,
+        private readonly MasterDataService $master,
     ) {}
 
     /** @return array<string, mixed> */
@@ -66,7 +69,7 @@ class HandoverService
             'units_exist' => $unitsExist,
             'already' => $log ? $this->logInfo($log) : null,
             'dlp_months_default' => (int) config('cpms.construction.dlp_months', 12),
-            'asset_categories' => Asset::CATEGORIES,
+            'asset_categories' => $this->master->codes(MasterItem::TYPE_ASSET_CATEGORY),
             'contractors' => Stakeholder::query()->where('project_id', $project->id)->where('role', 'contractor')
                 ->orderBy('name')->get(['id', 'name', 'phone', 'company'])->values(),
             'vendors' => Vendor::query()->where('is_active', true)->orderBy('name')->limit(200)->get(['id', 'name']),
@@ -324,7 +327,7 @@ class HandoverService
         foreach ($assets as $row) {
             $name = trim((string) ($row['name'] ?? ''));
             $cat = $row['category'] ?? 'other';
-            if ($name === '' || ! in_array($cat, Asset::CATEGORIES, true)) {
+            if ($name === '' || ! in_array($cat, $this->master->codes(MasterItem::TYPE_ASSET_CATEGORY), true)) {
                 continue;
             }
             Asset::create([

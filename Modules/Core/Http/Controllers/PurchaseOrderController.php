@@ -11,16 +11,25 @@ use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\PurchaseOrderLine;
 use Modules\Core\Models\Store;
 use Modules\Core\Models\Vendor;
+use Modules\Core\Services\ApprovalService;
 use Modules\Core\Services\PurchaseOrderService;
+use Modules\Core\Support\InventoryAbility;
 
-/** Purchase orders: what we asked a vendor to supply, who agreed to it, and what has arrived. */
+/** Purchase requisitions: request → multi-level approval → material receive. */
 class PurchaseOrderController
 {
-    public function __construct(private readonly PurchaseOrderService $orders) {}
+    public function __construct(
+        private readonly PurchaseOrderService $orders,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     private function authorizeView(Request $request, ?PurchaseOrder $po = null): void
     {
-        abort_unless($request->user()->canAny(['core.inventory.manage', 'core.purchasing.manage', 'core.approvals.decide']), 403);
+        abort_unless($request->user()->canAny([
+            'core.inventory.manage', 'core.inventory.receive', 'core.inventory.issue', 'core.inventory.count',
+            'core.purchasing.manage', 'core.approvals.decide',
+            'core.requisitions.dept', 'core.requisitions.admin', 'core.requisitions.mgmt',
+        ]), 403);
 
         if ($po) {
             abort_unless(PurchaseOrder::query()->visibleTo($request->user())->whereKey($po->id)->exists(), 403);
@@ -76,7 +85,7 @@ class PurchaseOrderController
     {
         $po = $this->orders->save($this->validated($request), $request->user());
 
-        return redirect()->route('core.purchasing.show', $po)->with('success', "{$po->po_no} saved as a draft.");
+        return redirect()->route('core.purchasing.show', $po)->with('success', "{$po->po_no} saved as a draft requisition.");
     }
 
     public function edit(Request $request, PurchaseOrder $po): Response|RedirectResponse
@@ -115,14 +124,17 @@ class PurchaseOrderController
         $this->authorizeView($request, $po);
         $po->load(['vendor:id,name,phone', 'store:id,name', 'creator:id,name', 'lines.item:id,code,name,unit', 'receipts:id,doc_no,date,total_value,purchase_order_id']);
 
-        $approval = $po->approvals()->with(['requester:id,name', 'decider:id,name'])->latest('id')->first();
+        $chain = $po->approvals()->with(['requester:id,name', 'decider:id,name'])->orderBy('id')->get();
+        $approval = $chain->last();
         $user = $request->user();
+        $levels = $this->approvals->levelsFor('purchase_requisition');
 
         return Inertia::render('Core/Purchasing/Show', [
             'order' => [
                 'id' => $po->id,
                 'po_no' => $po->po_no,
                 'status' => $po->status,
+                'approval_level' => $po->approval_level,
                 'order_date' => $po->order_date->toDateString(),
                 'expected_on' => $po->expected_on?->toDateString(),
                 'vendor' => $po->vendor?->name,
@@ -147,19 +159,35 @@ class PurchaseOrderController
             ],
             'approval' => $approval ? [
                 'status' => $approval->status,
+                'level' => $approval->level,
+                'step' => (int) $approval->step,
                 'auto' => $approval->auto,
                 'requester' => $approval->requester?->name,
                 'decider' => $approval->decider?->name,
                 'decided_at' => $approval->decided_at?->format('Y-m-d H:i'),
                 'note' => $approval->note,
             ] : null,
+            'approval_chain' => $chain->map(fn ($a) => [
+                'id' => $a->id,
+                'level' => $a->level,
+                'step' => (int) $a->step,
+                'status' => $a->status,
+                'auto' => (bool) $a->auto,
+                'decider' => $a->decider?->name,
+                'decided_at' => $a->decided_at?->format('Y-m-d H:i'),
+                'note' => $a->note,
+            ])->values(),
+            'approval_levels' => collect($levels)->pluck('key')->values(),
+            'approval_signatures' => in_array($po->status, ['approved', 'partial', 'received', 'closed'], true)
+                ? $this->approvals->signaturesFor($po)
+                : [],
             'can' => [
                 'edit' => $po->isEditable() && $user->can('core.purchasing.manage'),
                 'submit' => $po->isEditable() && $user->can('core.purchasing.manage'),
                 'cancel' => in_array($po->status, ['draft', 'pending', 'rejected', 'approved'], true) && $user->can('core.purchasing.manage'),
-                'delete' => $po->status === 'draft' && ! $approval && $user->can('core.purchasing.manage'),
-                'receive' => in_array($po->status, PurchaseOrder::RECEIVABLE, true) && $user->can('core.inventory.manage'),
-                'close' => $po->status === 'partial' && $user->can('core.inventory.manage'),
+                'delete' => $po->status === 'draft' && $chain->isEmpty() && $user->can('core.purchasing.manage'),
+                'receive' => in_array($po->status, PurchaseOrder::RECEIVABLE, true) && InventoryAbility::canReceive($user),
+                'close' => $po->status === 'partial' && InventoryAbility::canReceive($user),
             ],
             'today' => today()->toDateString(),
         ]);
@@ -170,7 +198,9 @@ class PurchaseOrderController
         $this->authorizeOrder($request, $po);
         $po = $this->orders->submit($po, $request->user());
 
-        return back()->with('success', $po->status === 'approved' ? 'Order approved. You can now receive goods against it.' : 'Sent for approval.');
+        return back()->with('success', $po->status === 'approved'
+            ? 'Requisition approved. Receive materials next.'
+            : 'Sent for approval (Department → Admin → Management).');
     }
 
     public function cancel(Request $request, PurchaseOrder $po): RedirectResponse
@@ -183,6 +213,7 @@ class PurchaseOrderController
 
     public function close(Request $request, PurchaseOrder $po): RedirectResponse
     {
+        abort_unless(InventoryAbility::canReceive($request->user()), 403);
         $this->authorizeOrder($request, $po);
         $this->orders->close($po);
 
@@ -199,6 +230,7 @@ class PurchaseOrderController
 
     public function receive(Request $request, PurchaseOrder $po): RedirectResponse
     {
+        abort_unless(InventoryAbility::canReceive($request->user()), 403);
         $this->authorizeOrder($request, $po);
 
         $data = $request->validate([
@@ -222,7 +254,6 @@ class PurchaseOrderController
     private function formOptions(Request $request): array
     {
         return [
-            'vendors' => Vendor::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'stores' => Store::query()->visibleTo($request->user())->where('is_active', true)->with('building:id,name')->orderBy('name')->get()
                 ->map(fn (Store $s) => ['id' => $s->id, 'name' => $s->name, 'building' => $s->building?->name]),
             'items' => Item::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'unit', 'unit_cost'])
@@ -235,7 +266,7 @@ class PurchaseOrderController
     private function validated(Request $request): array
     {
         return $request->validate([
-            'vendor_id' => ['required', 'integer', 'exists:core_vendors,id'],
+            'vendor_id' => ['nullable', 'integer', 'exists:core_vendors,id'],
             'store_id' => ['required', 'integer', 'exists:core_stores,id'],
             'order_date' => ['required', 'date'],
             'expected_on' => ['nullable', 'date', 'after_or_equal:order_date'],

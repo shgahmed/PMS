@@ -27,6 +27,7 @@ interface Row {
 const props = defineProps<{
     rows: Row[];
     filters: Record<string, string>;
+    pagination: { page: number; per_page: number; total: number; last_page: number };
     totals: { owed: string; overdue: string; bills: number };
     vendors: { id: number; name: string }[];
     buildings: { id: number; name: string }[];
@@ -49,13 +50,17 @@ const f = reactive({
     from: props.filters.from ?? '',
     to: props.filters.to ?? '',
 });
+
+const go = (page = 1) => {
+    const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
+    if (page > 1) query.page = String(page);
+    router.get(route('core.payables.index'), query, { preserveState: true, replace: true });
+};
+
 let timer: ReturnType<typeof setTimeout>;
 watch(f, () => {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-        const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
-        router.get(route('core.payables.index'), query, { preserveState: true, replace: true });
-    }, 300);
+    timer = setTimeout(() => go(1), 300);
 });
 
 const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 });
@@ -148,6 +153,13 @@ const tone: Record<string, string> = {
                             <tr v-if="rows.length === 0"><td colspan="9" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
                         </tbody>
                     </table>
+                    <div v-if="pagination.last_page > 1" class="flex items-center justify-between border-t px-4 py-3 text-sm">
+                        <span class="text-muted-foreground">{{ pagination.total }} · {{ pagination.page }}/{{ pagination.last_page }}</span>
+                        <div class="flex gap-2">
+                            <Button size="sm" variant="outline" :disabled="pagination.page <= 1" @click="go(pagination.page - 1)">‹</Button>
+                            <Button size="sm" variant="outline" :disabled="pagination.page >= pagination.last_page" @click="go(pagination.page + 1)">›</Button>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
         </div>

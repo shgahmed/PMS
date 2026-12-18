@@ -8,6 +8,8 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Illuminate\Validation\ValidationException;
 use Modules\Rental\Models\Floor;
@@ -17,6 +19,8 @@ use Modules\Rental\Models\Unit;
 class UnitController
 {
     use ScopesBuildings;
+
+    public function __construct(private readonly MasterDataService $master) {}
 
     public function index(Request $request): Response
     {
@@ -50,9 +54,49 @@ class UnitController
         return Inertia::render('Rental/Units/Index', [
             'units' => $units,
             'filters' => $request->only('building_id', 'status', 'search', 'category'),
-            'categories' => Unit::CATEGORIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_UNIT_CATEGORY),
             'buildings' => $this->buildingOptions($request, withFloors: false),
             'statuses' => Unit::STATUSES,
+            'canManage' => $request->user()->can('rental.units.manage'),
+        ]);
+    }
+
+    public function show(Request $request, Unit $unit): Response
+    {
+        $this->authorizeBuilding($request, $unit->building_id);
+        $unit->load(['building:id,name,code', 'floor:id,name,level_no']);
+
+        $leases = Lease::query()->where('unit_id', $unit->id)
+            ->with(['tenant:id,name,phone'])
+            ->orderByDesc('id')->limit(15)->get()
+            ->map(fn (Lease $l) => [
+                'id' => $l->id, 'lease_no' => $l->lease_no, 'status' => $l->status,
+                'tenant' => $l->tenant?->name, 'phone' => $l->tenant?->phone,
+                'start_date' => $l->start_date->toDateString(), 'end_date' => $l->end_date->toDateString(),
+                'rent' => (float) $l->rent,
+            ]);
+
+        return Inertia::render('Rental/Units/Show', [
+            'unit' => [
+                'id' => $unit->id,
+                'unit_no' => $unit->unit_no,
+                'building_id' => $unit->building_id,
+                'building' => $unit->building?->name,
+                'building_code' => $unit->building?->code,
+                'floor' => $unit->floor?->name,
+                'category' => $unit->category,
+                'type' => $unit->type,
+                'business_use' => $unit->business_use,
+                'size_sqft' => $unit->size_sqft,
+                'bedrooms' => $unit->bedrooms,
+                'bathrooms' => $unit->bathrooms,
+                'base_rent' => (float) $unit->base_rent,
+                'service_charge' => (float) $unit->service_charge,
+                'furnishing' => $unit->furnishing,
+                'status' => $unit->status,
+                'notes' => $unit->notes,
+            ],
+            'leases' => $leases,
             'canManage' => $request->user()->can('rental.units.manage'),
         ]);
     }
@@ -146,13 +190,43 @@ class UnitController
 
     private function options(): array
     {
+        $types = $this->master->codes(MasterItem::TYPE_UNIT_TYPE);
+        $categories = $this->master->codes(MasterItem::TYPE_UNIT_CATEGORY);
+
         return [
-            'categories' => Unit::CATEGORIES,
-            'typesByCategory' => Unit::TYPES_BY_CATEGORY,
-            'types' => Unit::TYPES,
+            'categories' => $categories,
+            'typesByCategory' => $this->typesByCategory($types, $categories),
+            'types' => $types,
             'statuses' => Unit::STATUSES,
             'furnishing' => Unit::FURNISHING,
         ];
+    }
+
+    /** @param list<string> $types
+     * @param list<string> $categories
+     * @return array<string, list<string>>
+     */
+    private function typesByCategory(array $types, array $categories): array
+    {
+        $map = [];
+        $assigned = [];
+        foreach ($categories as $cat) {
+            $defaults = Unit::TYPES_BY_CATEGORY[$cat] ?? [];
+            $map[$cat] = array_values(array_intersect($defaults, $types));
+            $assigned = array_merge($assigned, $map[$cat]);
+        }
+        $extras = array_values(array_diff($types, array_unique($assigned)));
+        if ($extras !== []) {
+            if (in_array('mixed', $categories, true)) {
+                $map['mixed'] = array_values(array_unique(array_merge($map['mixed'] ?? [], $extras)));
+            } else {
+                foreach ($categories as $cat) {
+                    $map[$cat] = array_values(array_unique(array_merge($map[$cat] ?? [], $extras)));
+                }
+            }
+        }
+
+        return $map;
     }
 
     private function validated(Request $request, ?Unit $unit = null): array
@@ -170,8 +244,8 @@ class UnitController
                 'required', 'string', 'max:20',
                 Rule::unique('rental_units', 'unit_no')->where('building_id', $buildingId)->ignore($unit?->id),
             ],
-            'category' => ['sometimes', Rule::in(Unit::CATEGORIES)],
-            'type' => ['required', Rule::in(Unit::TYPES)],
+            'category' => ['sometimes', Rule::in($this->master->codes(MasterItem::TYPE_UNIT_CATEGORY))],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_UNIT_TYPE))],
             'business_use' => ['nullable', 'string', 'max:60'],
             'frontage_ft' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'power_load_kw' => ['nullable', 'numeric', 'min:0', 'max:99999'],
@@ -189,7 +263,7 @@ class UnitController
 
         // The type has to fit the category; details of the other kind of unit are dropped.
         $data['category'] ??= Unit::categoryFor($data['type']);
-        if (! in_array($data['type'], Unit::TYPES_BY_CATEGORY[$data['category']], true)) {
+        if (! in_array($data['type'], Unit::TYPES_BY_CATEGORY[$data['category']] ?? [], true)) {
             throw ValidationException::withMessages(['type' => 'This type does not fit the category.']);
         }
         foreach ($data['category'] === 'residential' ? Unit::COMMERCIAL_FIELDS : ($data['category'] === 'commercial' ? Unit::RESIDENTIAL_FIELDS : []) as $field) {

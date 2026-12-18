@@ -12,7 +12,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Building;
-use Modules\Core\Models\Expense;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\PettyCashAccount;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
@@ -26,7 +27,10 @@ class ComplaintController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly ComplaintService $service) {}
+    public function __construct(
+        private readonly ComplaintService $service,
+        private readonly MasterDataService $master,
+    ) {}
 
     private function find(Request $request, Complaint $complaint): Complaint
     {
@@ -53,10 +57,14 @@ class ComplaintController
 
         $query = (clone $base)
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
+            ->when($request->integer('tenant_id'), fn ($q, $id) => $q->where('tenant_id', $id))
             ->when($request->string('category')->toString(), fn ($q, $v) => $q->where('category', $v))
             ->when($request->string('priority')->toString(), fn ($q, $v) => $q->where('priority', $v))
             ->when($request->boolean('mine'), fn ($q) => $q->where('assigned_to', $user->id))
-            ->when($request->string('q')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w->where('ticket_no', 'like', "%$s%")->orWhere('title', 'like', "%$s%")));
+            ->when($request->string('q')->toString(), fn ($q, $s) => $q->where(fn ($w) => $w
+                ->where('ticket_no', 'like', "%$s%")
+                ->orWhere('title', 'like', "%$s%")
+                ->orWhereHas('tenant', fn ($t) => $t->where('name', 'like', "%$s%")->orWhere('phone', 'like', "%$s%"))));
 
         $status = $request->string('status')->toString() ?: 'active';
         $query->when($status === 'active', fn ($q) => $q->whereIn('status', Complaint::ACTIVE))
@@ -80,10 +88,10 @@ class ComplaintController
                 'resolved_30d' => $resolved->count(),
                 'avg_hours' => $resolved->isEmpty() ? null : round($resolved->avg(fn ($c) => $c->created_at->diffInMinutes($c->resolved_at)) / 60, 1),
             ],
-            'filters' => ['status' => $status] + $request->only('building_id', 'category', 'priority', 'mine', 'q'),
+            'filters' => ['status' => $status] + $request->only('building_id', 'tenant_id', 'category', 'priority', 'mine', 'q'),
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'categories' => Complaint::CATEGORIES,
-            'priorities' => Complaint::PRIORITIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY),
+            'priorities' => $this->master->codes(MasterItem::TYPE_COMPLAINT_PRIORITY),
             'statuses' => Complaint::STATUSES,
             'canCreate' => $user->can('rental.complaints.create'),
         ]);
@@ -97,8 +105,8 @@ class ComplaintController
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'units' => Unit::query()->inBuildings($ids)->orderBy('unit_no')->get(['id', 'building_id', 'unit_no']),
             'assignees' => $this->manages($request) ? $this->assignees($ids->all()) : [],
-            'categories' => Complaint::CATEGORIES,
-            'priorities' => Complaint::PRIORITIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY),
+            'priorities' => $this->master->codes(MasterItem::TYPE_COMPLAINT_PRIORITY),
             'slaHours' => config('cpms.complaint_sla_hours'),
             'canAssign' => $this->manages($request),
         ]);
@@ -109,8 +117,8 @@ class ComplaintController
         $data = $request->validate([
             'building_id' => ['required', 'integer'],
             'unit_id' => ['nullable', 'integer'],
-            'category' => ['required', Rule::in(Complaint::CATEGORIES)],
-            'priority' => ['required', Rule::in(Complaint::PRIORITIES)],
+            'category' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY))],
+            'priority' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_COMPLAINT_PRIORITY))],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:2000'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
@@ -131,7 +139,7 @@ class ComplaintController
     public function show(Request $request, Complaint $complaint): Response
     {
         $this->find($request, $complaint);
-        $complaint->load(['building:id,name', 'unit:id,unit_no', 'tenant:id,name,phone', 'assignee:id,name', 'reporter:id,name', 'resolver:id,name', 'expense:id,voucher_no,status,amount', 'events.user:id,name']);
+        $complaint->load(['building:id,name', 'unit:id,unit_no', 'tenant:id,name,phone', 'assignee:id,name', 'reporter:id,name', 'resolver:id,name', 'vendor:id,name', 'expense:id,voucher_no,status,amount', 'events.user:id,name']);
 
         $user = $request->user();
         $manage = $this->manages($request);
@@ -141,6 +149,7 @@ class ComplaintController
             'complaint' => $this->row($complaint) + [
                 'description' => $complaint->description,
                 'tenant' => $complaint->tenant ? ['name' => $complaint->tenant->name, 'phone' => $complaint->tenant->phone] : null,
+                'vendor' => $complaint->vendor ? ['id' => $complaint->vendor->id, 'name' => $complaint->vendor->name] : null,
                 'reporter' => $complaint->reporter?->name,
                 'resolver' => $complaint->resolver?->name,
                 'resolution_note' => $complaint->resolution_note,
@@ -202,7 +211,7 @@ class ComplaintController
             'note' => ['required', 'string', 'max:500'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'category_id' => ['nullable', 'required_with:cost', Rule::exists('core_expense_categories', 'id')->where('is_active', true)],
-            'payment_method' => ['nullable', 'required_with:cost', Rule::in(Expense::METHODS)],
+            'payment_method' => ['nullable', 'required_with:cost', Rule::in($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD))],
             'petty_cash_account_id' => ['nullable', 'required_if:payment_method,petty_cash', 'integer', 'exists:core_petty_cash_accounts,id'],
             'photo' => ['nullable', 'image', 'max:8192'],
         ]);
@@ -323,7 +332,7 @@ class ComplaintController
 
         return [
             'categories' => ExpenseCategory::available()->where('is_active', true)->where('type', 'operating')->orderBy('name')->get(['id', 'name', 'name_bn']),
-            'methods' => Expense::METHODS,
+            'methods' => $this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD),
             'pettyAccounts' => PettyCashAccount::query()->where('is_active', true)->where('building_id', $c->building_id)
                 ->when(! $user->can('core.pettycash.manage'), fn ($q) => $q->where('holder_id', $user->id))
                 ->with('holder:id,name')->get()

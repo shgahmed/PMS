@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ApprovalSignatures, { type SignatureRow } from '@/components/ApprovalSignatures.vue';
 import FormField from '@/components/FormField.vue';
 import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ const props = defineProps<{
         id: number;
         po_no: string;
         status: string;
+        approval_level: string | null;
         order_date: string;
         expected_on: string | null;
         vendor: string | null;
@@ -39,7 +41,10 @@ const props = defineProps<{
         lines: Line[];
         receipts: { id: number; doc_no: string; date: string; total: number }[];
     };
-    approval: { status: string; auto: boolean; requester: string | null; decider: string | null; decided_at: string | null; note: string | null } | null;
+    approval: { status: string; level: string | null; step: number; auto: boolean; requester: string | null; decider: string | null; decided_at: string | null; note: string | null } | null;
+    approval_chain: { id: number; level: string | null; step: number; status: string; auto: boolean; decider: string | null; decided_at: string | null; note: string | null }[];
+    approval_levels: string[];
+    approval_signatures: SignatureRow[];
     can: { edit: boolean; submit: boolean; cancel: boolean; delete: boolean; receive: boolean; close: boolean };
     today: string;
 }>();
@@ -82,6 +87,14 @@ const rForm = useForm({
 const lineError = (i: number, k: string) => (rForm.errors as Record<string, string>)[`lines.${i}.${k}`];
 const receive = () => rForm.post(route('core.purchasing.receive', props.order.id), { preserveScroll: true, onSuccess: () => (showReceive.value = false) });
 const printPage = () => window.print();
+
+const levelBadge = (lvl: string) => {
+    const row = props.approval_chain.filter((a) => a.level === lvl).pop();
+    if (row?.status === 'approved') return 'bg-green-100 text-green-800';
+    if (row?.status === 'rejected') return 'bg-red-100 text-red-800';
+    if (row?.status === 'pending' || props.order.approval_level === lvl) return 'bg-amber-100 text-amber-800';
+    return 'bg-muted text-muted-foreground';
+};
 </script>
 
 <template>
@@ -104,8 +117,24 @@ const printPage = () => window.print();
             </div>
             <InventoryTabs active="purchasing" />
 
+            <div v-if="approval_levels.length && (order.status === 'pending' || approval_chain.length)" class="rounded-md border px-4 py-3 text-sm">
+                <div class="mb-2 font-medium">{{ t('po.approval_chain') }}</div>
+                <ol class="flex flex-wrap gap-2">
+                    <li
+                        v-for="(lvl, i) in approval_levels"
+                        :key="lvl"
+                        class="rounded-full px-2.5 py-1 text-xs"
+                        :class="levelBadge(lvl)"
+                    >
+                        {{ i + 1 }}. {{ t(`enums.approval_level.${lvl}`) }}
+                    </li>
+                </ol>
+            </div>
+
             <div v-if="approval" class="rounded-md border px-4 py-3 text-sm" :class="approval.status === 'rejected' ? 'border-red-300 bg-red-50' : approval.status === 'pending' ? 'border-amber-300 bg-amber-50' : 'border-green-300 bg-green-50'">
-                <template v-if="approval.status === 'pending'">{{ t('po.waiting', { name: approval.requester ?? '' }) }}</template>
+                <template v-if="approval.status === 'pending'">
+                    {{ t('po.waiting_level', { level: approval.level ? t(`enums.approval_level.${approval.level}`) : '', name: approval.requester ?? '' }) }}
+                </template>
                 <template v-else-if="approval.status === 'approved'">{{ approval.auto ? t('po.auto_approved') : t('po.approved_by', { name: approval.decider ?? '', at: approval.decided_at ?? '' }) }}</template>
                 <template v-else-if="approval.status === 'rejected'">{{ t('po.rejected_by', { name: approval.decider ?? '', at: approval.decided_at ?? '' }) }}</template>
                 <div v-if="approval.note" class="mt-1 text-muted-foreground">“{{ approval.note }}”</div>
@@ -122,6 +151,8 @@ const printPage = () => window.print();
                     <div><div class="text-xs text-muted-foreground">{{ t('po.created_by') }}</div>{{ order.by }}</div>
                 </CardContent>
             </Card>
+
+            <ApprovalSignatures v-if="approval_signatures?.length" :signatures="approval_signatures" />
 
             <Card>
                 <CardContent class="overflow-x-auto p-0">

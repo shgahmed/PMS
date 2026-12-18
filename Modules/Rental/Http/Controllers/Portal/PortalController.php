@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Models\Bill;
 use Modules\Rental\Models\Complaint;
 use Modules\Rental\Models\Lease;
@@ -16,11 +20,16 @@ use Modules\Rental\Models\Notice;
 use Modules\Rental\Models\Payment;
 use Modules\Rental\Models\Tenant;
 use Modules\Rental\Services\ComplaintService;
+use Modules\Rental\Services\PaymentService;
 
 /** What a tenant sees of their own tenancy. Every query starts from the logged-in tenant. */
 class PortalController extends Controller
 {
-    public function __construct(private readonly ComplaintService $complaints) {}
+    public function __construct(
+        private readonly ComplaintService $complaints,
+        private readonly MasterDataService $master,
+        private readonly PaymentService $payments,
+    ) {}
 
     private function tenant(): Tenant
     {
@@ -54,6 +63,7 @@ class PortalController extends Controller
                 'overdue' => (clone $open)->whereDate('due_date', '<', today()->toDateString())->count(),
                 'next' => (clone $open)->orderBy('due_date')->first(['id', 'bill_no', 'billing_month', 'due_date', 'balance']),
             ],
+            'canPayOnline' => $this->paymentEnabled(),
             'lastPayment' => Payment::query()->where('tenant_id', $t->id)->where('status', 'received')->latest('date')->latest('id')
                 ->first(['id', 'receipt_no', 'date', 'amount', 'method']),
             'notices' => Notice::query()->live()
@@ -111,7 +121,112 @@ class PortalController extends Controller
                     'method' => $a->payment->method, 'amount' => (float) $a->amount,
                 ])->values(),
             ],
+            'canPayOnline' => $this->paymentEnabled() && (float) $bill->balance > 0 && in_array($bill->status, Bill::OPEN, true),
         ]);
+    }
+
+    /**
+     * Send the tenant to the configured third-party checkout (demo URL until replaced in .env).
+     * return_url is a signed CPMS link so the demo/sandbox can settle safely on return.
+     */
+    public function pay(Bill $bill): RedirectResponse
+    {
+        abort_unless($this->paymentEnabled(), 404);
+
+        $t = $this->tenant();
+        abort_unless($bill->tenant_id === $t->id && $bill->status !== 'draft', 404);
+        abort_unless((float) $bill->balance > 0 && in_array($bill->status, Bill::OPEN, true), 422, 'This bill has nothing to pay.');
+
+        $base = rtrim((string) config('cpms.portal.payment_url'), '');
+        abort_if($base === '', 503, 'Online payment is not configured.');
+
+        $amount = number_format((float) $bill->balance, 2, '.', '');
+        $returnUrl = URL::temporarySignedRoute(
+            'portal.pay.return',
+            now()->addHours(2),
+            ['bill' => $bill->id, 'amount' => $amount],
+        );
+
+        $query = http_build_query([
+            'bill_id' => $bill->id,
+            'bill_no' => $bill->bill_no,
+            'amount' => $amount,
+            'currency' => 'BDT',
+            'tenant' => $t->name,
+            'phone' => $t->phone,
+            'return_url' => $returnUrl,
+            'cancel_url' => route('portal.bills.show', $bill),
+        ]);
+
+        $separator = str_contains($base, '?') ? '&' : '?';
+
+        return redirect()->away($base.$separator.$query);
+    }
+
+    /**
+     * Gateway return. With PORTAL_PAYMENT_AUTO_SETTLE=true (demo), a valid signature books the receipt.
+     * Live gateways should set auto_settle=false and settle via webhook instead.
+     */
+    public function payReturn(Request $request): RedirectResponse
+    {
+        abort_unless($request->hasValidSignature(), 403);
+
+        $t = $this->tenant();
+        $billId = $request->integer('bill');
+        $bill = Bill::query()->findOrFail($billId);
+        abort_unless($bill->tenant_id === $t->id, 404);
+
+        if (! config('cpms.portal.payment_auto_settle', true)) {
+            return redirect()->route('portal.bills.show', $bill)
+                ->with('success', 'Returned from the payment page. If you paid, it will show after we confirm the payment.');
+        }
+
+        $ref = 'PORTAL-'.$bill->bill_no;
+        $expected = number_format((float) $request->query('amount'), 2, '.', '');
+
+        $payment = DB::transaction(function () use ($t, $billId, $ref, $expected) {
+            $bill = Bill::query()->lockForUpdate()->findOrFail($billId);
+
+            $existing = Payment::query()
+                ->where('tenant_id', $t->id)
+                ->where('ref_no', $ref)
+                ->where('status', 'received')
+                ->lockForUpdate()
+                ->first();
+            if ($existing) {
+                return $existing;
+            }
+
+            if ((float) $bill->balance <= 0 || ! in_array($bill->status, Bill::OPEN, true)) {
+                return null;
+            }
+
+            $due = number_format((float) $bill->balance, 2, '.', '');
+            abort_unless($expected === $due, 422, 'Payment amount no longer matches the bill balance.');
+
+            return $this->payments->receive($t, (int) $bill->building_id, [
+                'amount' => $due,
+                'date' => today()->toDateString(),
+                'method' => 'online',
+                'ref_no' => $ref,
+                'note' => 'Online portal payment (demo/sandbox settle)',
+                'bill_id' => $bill->id,
+            ], null);
+        });
+
+        if (! $payment) {
+            return redirect()->route('portal.bills.show', $billId)
+                ->with('success', 'This bill is already settled.');
+        }
+
+        return redirect()->route('portal.payments.show', $payment)
+            ->with('success', 'Payment received. Thank you.');
+    }
+
+    private function paymentEnabled(): bool
+    {
+        return (bool) config('cpms.portal.payment_enabled', true)
+            && filled(config('cpms.portal.payment_url'));
     }
 
     public function payments(): Response
@@ -161,7 +276,7 @@ class PortalController extends Controller
                     'created' => $c->created_at->format('Y-m-d'), 'resolution_note' => $c->status === 'resolved' || $c->status === 'closed' ? $c->resolution_note : null,
                 ]),
             'units' => $this->holding($t)->map(fn (Lease $l) => ['id' => $l->unit_id, 'label' => trim($l->building?->name.' '.$l->unit?->unit_no)]),
-            'categories' => Complaint::CATEGORIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY),
         ]);
     }
 
@@ -172,7 +287,7 @@ class PortalController extends Controller
 
         $data = $request->validate([
             'unit_id' => ['required', Rule::in($leases->pluck('unit_id')->all())],   // only a flat they live in
-            'category' => ['required', Rule::in(Complaint::CATEGORIES)],
+            'category' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY))],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:2000'],
             'photo' => ['nullable', 'image', 'max:8192'],

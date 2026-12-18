@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Construction\Models\CashflowPlan;
 use Modules\Construction\Models\Equipment;
+use Modules\Construction\Models\EquipmentRentSettlement;
 use Modules\Construction\Models\EquipmentUsage;
 use Modules\Construction\Models\FundingSource;
 use Modules\Construction\Models\Meeting;
@@ -17,14 +18,16 @@ use Modules\Construction\Models\Risk;
 use Modules\Construction\Models\VariationOrder;
 use Modules\Construction\Models\WorkOrder;
 use Modules\Core\Models\Expense;
+use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Models\VendorBill;
 use Modules\Core\Notifications\Alert;
+use Modules\Core\Services\ExpenseService;
 use Modules\Core\Services\NumberSeries;
 
 /**
- * Phase 5 v2.2: equipment, variation orders, RFI / meetings / risks, funding and cash flow,
+ * Equipment, variation orders, RFI / meetings / risks, funding and cash flow,
  * plus the control reports (3-way match, wastage, EVM).
  */
 class ControlService
@@ -33,6 +36,7 @@ class ControlService
         private readonly NumberSeries $numbers,
         private readonly BudgetService $budgets,
         private readonly ProjectService $projects,
+        private readonly ExpenseService $expenses,
     ) {}
 
     /** @return array{equipment: int, vo_pending: int, rfi_open: int, risks_open: int, funding_gap: float} */
@@ -113,31 +117,171 @@ class ControlService
         ]);
     }
 
-    /** Rent + rough fuel cost for a period (fuel left as litres only — rate not stored). */
+    /** Rent for a period (display / settle preview). Fuel is optional at settle time. */
     public function equipmentCost(Project $project, ?string $from = null, ?string $to = null): float
     {
-        $from = $from ? Carbon::parse($from)->toDateString() : null;
-        $to = $to ? Carbon::parse($to)->toDateString() : null;
+        $fromDate = $from ? Carbon::parse($from)->startOfDay() : null;
+        $toDate = $to ? Carbon::parse($to)->startOfDay() : null;
         $total = 0.0;
         foreach (Equipment::query()->where('project_id', $project->id)->where('ownership', 'rented')->get() as $eq) {
             $q = $eq->usages();
-            if ($from) {
-                $q->whereDate('date', '>=', $from);
+            if ($fromDate) {
+                $q->whereDate('date', '>=', $fromDate->toDateString());
             }
-            if ($to) {
-                $q->whereDate('date', '<=', $to);
+            if ($toDate) {
+                $q->whereDate('date', '<=', $toDate->toDateString());
             }
             $hours = (float) $q->sum('hours');
             $rate = (float) $eq->rent_rate;
             $total += match ($eq->rent_basis) {
                 'hour' => $hours * $rate,
                 'day' => ceil($hours / 8) * $rate,
-                'month' => $rate, // flat for the period snapshot
+                'month' => $rate * $this->rentMonthCount($eq, $fromDate, $toDate),
                 default => $hours * $rate,
             };
         }
 
         return round($total, 2);
+    }
+
+    /**
+     * Calendar months touched by the settle period (inclusive).
+     * With no period, one month (snapshot). In-date clamps the start when present.
+     */
+    private function rentMonthCount(Equipment $eq, ?Carbon $from, ?Carbon $to): int
+    {
+        $end = $to?->copy() ?? today();
+        $start = $from?->copy() ?? $end->copy()->startOfMonth();
+        if ($eq->in_date && $eq->in_date->gt($start)) {
+            $start = $eq->in_date->copy()->startOfDay();
+        }
+        if ($end->lt($start)) {
+            return 0;
+        }
+
+        return max(1, (int) $start->copy()->startOfMonth()->diffInMonths($end->copy()->startOfMonth()) + 1);
+    }
+
+    public function defaultFuelRate(): float
+    {
+        return max(0, (float) config('cpms.construction.default_fuel_rate', 0));
+    }
+
+    /** Litres logged on usages in the period (across rented + owned). */
+    public function equipmentFuelLitres(Project $project, string $from, string $to): float
+    {
+        $ids = Equipment::query()->where('project_id', $project->id)->pluck('id');
+        if ($ids->isEmpty()) {
+            return 0.0;
+        }
+
+        return round((float) EquipmentUsage::query()
+            ->whereIn('equipment_id', $ids)
+            ->whereDate('date', '>=', $from)
+            ->whereDate('date', '<=', $to)
+            ->sum('fuel_litre'), 2);
+    }
+
+    /**
+     * Post period rent (+ optional fuel) as one construction expense under Equipment & Rental.
+     *
+     * @param  array{period_from: string, period_to: string, payment_method?: string, fuel_rate?: float|null, notes?: string|null}  $data
+     */
+    public function settleEquipmentRent(Project $project, array $data, User $user): EquipmentRentSettlement
+    {
+        $this->requireOpen($project);
+
+        return DB::transaction(function () use ($project, $data, $user) {
+            $from = Carbon::parse($data['period_from'])->toDateString();
+            $to = Carbon::parse($data['period_to'])->toDateString();
+            if (Carbon::parse($from)->gt(Carbon::parse($to))) {
+                throw ValidationException::withMessages(['period_to' => 'Period end must be on or after the start.']);
+            }
+            if (EquipmentRentSettlement::query()->where('project_id', $project->id)
+                ->whereDate('period_from', $from)->whereDate('period_to', $to)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['period_from' => 'This period was already settled.']);
+            }
+
+            $rent = $this->equipmentCost($project, $from, $to);
+            $litres = $this->equipmentFuelLitres($project, $from, $to);
+            $fuelRate = array_key_exists('fuel_rate', $data) && $data['fuel_rate'] !== '' && $data['fuel_rate'] !== null
+                ? max(0, (float) $data['fuel_rate'])
+                : $this->defaultFuelRate();
+            $fuel = round($litres * $fuelRate, 2);
+            $total = round($rent + $fuel, 2);
+            if ($total <= 0) {
+                throw ValidationException::withMessages(['period_from' => 'Nothing to settle for this period (no rent or fuel).']);
+            }
+
+            $method = $data['payment_method'] ?? 'cash';
+            if (! in_array($method, Expense::METHODS, true) || $method === 'petty_cash') {
+                throw ValidationException::withMessages(['payment_method' => 'Choose how it was paid.']);
+            }
+
+            $parts = ["Equipment rent {$from} – {$to}"];
+            if ($fuel > 0) {
+                $parts[] = sprintf('fuel %.2f L @ %.2f', $litres, $fuelRate);
+            }
+            $expense = $this->expenses->create([
+                'building_id' => $project->building_id,
+                'category_id' => $this->equipmentCategory()->id,
+                'date' => $to,
+                'amount' => $total,
+                'payment_method' => $method,
+                'description' => implode('; ', $parts),
+                'notes' => $data['notes'] ?? null,
+            ], $user);
+
+            return EquipmentRentSettlement::create([
+                'project_id' => $project->id,
+                'period_from' => $from,
+                'period_to' => $to,
+                'rent_amount' => $rent,
+                'fuel_amount' => $fuel,
+                'fuel_litre' => $litres,
+                'fuel_rate' => $fuelRate > 0 ? $fuelRate : null,
+                'total' => $total,
+                'payment_method' => $method,
+                'expense_id' => $expense->id,
+                'settled_by' => $user->id,
+                'settled_at' => now(),
+                'notes' => $data['notes'] ?? null,
+            ]);
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function rentSettlements(Project $project): array
+    {
+        return EquipmentRentSettlement::query()
+            ->where('project_id', $project->id)
+            ->with('settler:id,name')
+            ->orderByDesc('period_to')
+            ->limit(50)
+            ->get()
+            ->map(fn (EquipmentRentSettlement $s) => [
+                'id' => $s->id,
+                'period_from' => $s->period_from->toDateString(),
+                'period_to' => $s->period_to->toDateString(),
+                'rent_amount' => (float) $s->rent_amount,
+                'fuel_amount' => (float) $s->fuel_amount,
+                'fuel_litre' => (float) $s->fuel_litre,
+                'total' => (float) $s->total,
+                'payment_method' => $s->payment_method,
+                'expense_id' => $s->expense_id,
+                'by' => $s->settler?->name,
+                'settled_at' => $s->settled_at?->format('Y-m-d'),
+            ])->values()->all();
+    }
+
+    private function equipmentCategory(): ExpenseCategory
+    {
+        $name = config('cpms.construction.cost_heads.equipment', 'Equipment & Rental');
+
+        return ExpenseCategory::query()->firstOrCreate(
+            ['name' => $name, 'module' => 'construction'],
+            ['type' => 'capital', 'is_active' => true],
+        );
     }
 
     // ───────────────────────── variation orders ─────────────────────────

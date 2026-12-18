@@ -76,6 +76,7 @@ const decide = (decision: 'approve' | 'reject') => router.post(url('decide'), { 
                     <Button :disabled="!note.trim()" @click="decide('reject')">{{ t('wo.reject') }}</Button>
                 </CardContent>
             </Card>
+            <p v-if="bill.status === 'submitted'" class="text-sm text-muted-foreground">{{ t('wo.bill_approval_path_note') }}</p>
             <p v-if="bill.status === 'approved'" class="text-sm text-muted-foreground">{{ t('wo.payables_hint') }}</p>
 
             <Card>

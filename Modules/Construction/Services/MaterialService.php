@@ -23,7 +23,9 @@ use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\StockBalance;
 use Modules\Core\Models\Store;
 use Modules\Core\Models\Vendor;
+use Modules\Core\Models\Approval;
 use Modules\Core\Notifications\Alert;
+use Modules\Core\Services\ApprovalService;
 use Modules\Core\Services\NumberSeries;
 use Modules\Core\Services\PurchaseOrderService;
 use Modules\Core\Services\StockService;
@@ -42,6 +44,7 @@ class MaterialService
         private readonly PurchaseOrderService $orders,
         private readonly StockService $stock,
         private readonly VendorBillService $bills,
+        private readonly ApprovalService $approvals,
     ) {}
 
     /** The stock room of the project's building (made when it is first needed). */
@@ -143,12 +146,36 @@ class MaterialService
             }
             $requisition->update(['status' => 'submitted', 'decided_by' => null, 'decided_at' => null, 'decision_note' => null]);
 
-            $project = $requisition->project;
-            $manager = $project->project_manager_id ? User::query()->where('is_active', true)->find($project->project_manager_id) : null;
-            if ($manager && $manager->id !== $user->id) {
-                $this->notify($manager, new Alert('cons_requisition', 'warn',
-                    ['building' => $project->name, 'req' => $requisition->req_no],
-                    "/construction/projects/{$project->id}/materials/requisitions/{$requisition->id}", "cons_req:{$requisition->id}", $project->building_id));
+            $project = $requisition->project()->first();
+            $approval = $this->approvals->submit(
+                $requisition,
+                'requisition',
+                $requisition->req_no.($project ? ' — '.$project->name : ''),
+                0,
+                $project?->building_id,
+                $user,
+                0,
+                'construction.projects.manage',
+            );
+
+            if ($approval->status === 'approved') {
+                $requisition->update([
+                    'status' => 'approved', 'decided_by' => $user->id, 'decided_at' => now(), 'decision_note' => null,
+                ]);
+            } else {
+                $manager = $project?->project_manager_id
+                    ? User::query()->where('is_active', true)->find($project->project_manager_id)
+                    : null;
+                if ($manager && $manager->id !== $user->id) {
+                    $manager->notify(new Alert(
+                        'cons_requisition',
+                        'warn',
+                        ['building' => $project->name, 'req' => $requisition->req_no],
+                        "/construction/projects/{$project->id}/materials/requisitions/{$requisition->id}",
+                        "cons_req:{$requisition->id}",
+                        $project->building_id,
+                    ));
+                }
             }
 
             return $requisition->refresh();
@@ -162,14 +189,63 @@ class MaterialService
             if ($requisition->status !== 'submitted') {
                 throw ValidationException::withMessages(['status' => 'Only a requisition that was sent can be decided.']);
             }
+            // Pending inbox steps must go through ApprovalService (self-approve + person chain).
+            if (Approval::query()->where('subject_type', $requisition->getMorphClass())
+                ->where('subject_id', $requisition->getKey())->where('status', 'pending')->exists()) {
+                throw ValidationException::withMessages([
+                    'status' => 'This requisition is waiting in Approvals. Decide it there so the approval chain is kept.',
+                ]);
+            }
             if (! $approve && ! trim((string) $note)) {
                 throw ValidationException::withMessages(['note' => 'Tell why it is rejected.']);
             }
             $requisition->update([
                 'status' => $approve ? 'approved' : 'rejected', 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note,
             ]);
+            $this->approvals->cancelFor($requisition);
 
             return $requisition->refresh();
+        });
+    }
+
+    /** Approvals inbox decided a requisition. */
+    public function onDecided(Approval $approval): void
+    {
+        if ($approval->type !== 'requisition') {
+            return;
+        }
+
+        $requisition = Requisition::query()->find($approval->subject_id);
+        if (! $requisition || $requisition->status !== 'submitted') {
+            return;
+        }
+
+        $by = User::query()->find($approval->decided_by);
+        if (! $by) {
+            return;
+        }
+
+        $this->decide($requisition, $approval->status === 'approved', $approval->note, $by);
+    }
+
+    /** Final-chain unapprove: approved material requisition goes back to submitted. */
+    public function onUnapproved(Approval $approval): void
+    {
+        if ($approval->type !== 'requisition') {
+            return;
+        }
+
+        DB::transaction(function () use ($approval) {
+            $requisition = Requisition::query()->lockForUpdate()->find($approval->subject_id);
+            if (! $requisition || $requisition->status !== 'approved') {
+                return;
+            }
+            $requisition->update([
+                'status' => 'submitted',
+                'decided_by' => null,
+                'decided_at' => null,
+                'decision_note' => $approval->note,
+            ]);
         });
     }
 
@@ -182,6 +258,7 @@ class MaterialService
                 throw ValidationException::withMessages(['status' => 'This requisition has purchase orders or is already finished.']);
             }
             $requisition->update(['status' => 'cancelled']);
+            $this->approvals->cancelFor($requisition);
 
             return $requisition->refresh();
         });

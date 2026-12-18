@@ -14,12 +14,11 @@ import {
     Building2,
     CalendarClock,
     Camera,
-    Car,
     CheckCircle2,
     ClipboardCheck,
     ClipboardList,
     Coins,
-    DoorOpen,
+    Database,
     FileSignature,
     FileText,
     FolderOpen,
@@ -31,10 +30,10 @@ import {
     History,
     KeyRound,
     Landmark,
+    Layers,
     LayoutGrid,
     LineChart,
     ListOrdered,
-    Map,
     Megaphone,
     MessageSquareText,
     MessageSquareWarning,
@@ -59,13 +58,15 @@ import { useI18n } from 'vue-i18n';
 import AppLogo from './AppLogo.vue';
 
 const { t } = useI18n();
-const { can, hasModule } = usePermission();
+const { can, hasModule, isApprovalPerson } = usePermission();
 
-/** [i18n key under `nav.`, href, icon, permission] */
+/** [i18n key under `nav.`, href, icon, permission] — use `*` to show for Approval Persons too */
 type Def = [key: string, href: string, icon: NavItem['icon'], permission: string];
 
 const items = (defs: Def[]): NavItem[] =>
-    defs.filter(([, , , permission]) => permission.split('|').some(can)).map(([key, href, icon]) => ({ title: t(`nav.${key}`), href, icon }));
+    defs
+        .filter(([, , , permission]) => permission === '*' || permission.split('|').some((p) => p === 'approval_person' ? isApprovalPerson() : can(p)))
+        .map(([key, href, icon]) => ({ title: t(`nav.${key}`), href, icon }));
 
 type NavGroup = { key: string; label: string; icon: LucideIcon; items: NavItem[] };
 
@@ -78,16 +79,16 @@ const groups = computed(() => {
 
     add('portfolio', Landmark, [
         ['core.properties', '/properties', Landmark, 'core.properties.view'],
-        ['core.props_land', '/properties?kind=land', Map, 'core.properties.view'],
-        ['core.props_vehicle', '/properties?kind=vehicle', Car, 'core.properties.view'],
-        ...(hasModule('rental') ? ([['rental.buildings', '/rental/buildings', Building2, 'rental.buildings.view']] as Def[]) : []),
+        ...(hasModule('rental')
+            ? ([
+                  ['rental.buildings', '/rental/buildings', Building2, 'rental.buildings.view'],
+                  ['rental.units', '/rental/units', Layers, 'rental.units.view'],
+                  ['rental.tenants', '/rental/tenants', Users, 'rental.tenants.view'],
+              ] as Def[])
+            : []),
     ]);
 
     if (hasModule('rental')) {
-        add('property', Building2, [
-            ['rental.units', '/rental/units', DoorOpen, 'rental.units.view'],
-            ['rental.tenants', '/rental/tenants', Users, 'rental.tenants.view'],
-        ]);
         add('billing', Wallet, [
             ['rental.leases', '/rental/leases', FileText, 'rental.leases.view'],
             ['rental.renewals', '/rental/leases/renewals', CalendarClock, 'rental.leases.view'],
@@ -98,6 +99,7 @@ const groups = computed(() => {
         ]);
         add('daily', ClipboardCheck, [
             ['rental.checklist', '/rental/checklist', ClipboardCheck, 'rental.checklist.view'],
+            ['rental.checklist_templates', '/rental/checklist/templates', ClipboardList, 'rental.checklist.templates'],
             ['rental.notices', '/rental/notices', Megaphone, 'rental.notices.view'],
             ['rental.complaints', '/rental/complaints', MessageSquareWarning, 'rental.complaints.view'],
             ['rental.meters', '/rental/meters', Gauge, 'rental.meters.entry'],
@@ -120,7 +122,6 @@ const groups = computed(() => {
         ['core.investors', '/investors', Handshake, 'core.investors.manage'],
         ['core.myinvestments', '/my-investments', Landmark, 'core.investors.portal'],
         ['core.contracts', '/contracts', FileSignature, 'core.vendors.manage'],
-        ['core.approvals', '/approvals', CheckCircle2, 'core.approvals.decide'],
     ]);
 
     add('documents', FolderOpen, [
@@ -136,7 +137,7 @@ const groups = computed(() => {
     ]);
 
     add('resources', Package, [
-        ['core.inventory', '/inventory', Package, 'core.inventory.manage'],
+        ['core.inventory', '/inventory', Package, 'core.inventory.manage|core.inventory.receive|core.inventory.issue|core.inventory.count|core.purchasing.manage'],
         ['core.myattendance', '/my-attendance', Camera, 'core.attendance.self'],
         ['core.staff', '/staff', UserCog, 'core.staff.manage'],
     ]);
@@ -145,20 +146,25 @@ const groups = computed(() => {
         add('construction', HardHat, [
             ['construction.dashboard', '/construction', LayoutGrid, 'construction.projects.view'],
             ['construction.projects', '/construction/projects', HardHat, 'construction.projects.view'],
+            ['construction.schedule', '/construction/schedule', CalendarClock, 'construction.projects.view'],
             ['construction.boq', '/construction/boq', ListOrdered, 'construction.boq.manage'],
             ['construction.budget', '/construction/budget', PiggyBank, 'construction.budget.view'],
             ['construction.materials', '/construction/materials', Boxes, 'construction.materials.view'],
             ['construction.workorders', '/construction/workorders', FileSignature, 'construction.workorders.view'],
+            ['construction.contractors', '/construction/contractors', HandCoins, 'construction.workorders.view'],
             ['construction.labour', '/construction/labour', Hammer, 'construction.labour.view'],
             ['construction.site-reports', '/construction/site-reports', ClipboardList, 'construction.sitereport.fill'],
             ['construction.quality', '/construction/quality', ShieldCheck, 'construction.quality.manage'],
             ['construction.control', '/construction/control', LineChart, 'construction.planning.manage'],
+            ['construction.reports', '/construction/reports', BarChart3, 'construction.reports.view'],
             ['construction.handover', '/construction/handover', Handshake, 'construction.handover.perform'],
         ]);
     }
 
     add('admin', Settings2, [
         ['admin.users', '/admin/users', KeyRound, 'core.users.manage'],
+        ['admin.master_data', '/admin/master-data', Database, 'core.settings.manage'],
+        ['admin.approvals', '/approvals', CheckCircle2, 'core.approvals.decide|core.expenses.approve|construction.materials.manage|construction.budget.approve|core.requisitions.dept|core.requisitions.admin|core.requisitions.mgmt|approval_person'],
         ['admin.audit', '/audit', History, 'core.audit.view'],
         ['admin.organization', '/admin/organization', Settings2, 'core.settings.manage'],
     ]);
@@ -170,11 +176,12 @@ const topItems = computed<NavItem[]>(() => [{ title: t('nav.dashboard'), href: '
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="sidebar">
-        <SidebarHeader>
+    <Sidebar collapsible="icon" variant="floating" class="border-none">
+        <SidebarHeader class="relative overflow-hidden border-b border-[#9b1c2e]/10 bg-gradient-to-br from-[#9b1c2e]/[0.07] via-white to-white px-3 py-3.5">
+            <div class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#9b1c2e] via-[#c43a4f] to-[#9b1c2e]/40" />
             <SidebarMenu>
                 <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child>
+                    <SidebarMenuButton size="lg" as-child class="rounded-xl hover:bg-[#9b1c2e]/8">
                         <Link :href="route('dashboard')">
                             <AppLogo />
                         </Link>
@@ -183,8 +190,8 @@ const topItems = computed<NavItem[]>(() => [{ title: t('nav.dashboard'), href: '
             </SidebarMenu>
         </SidebarHeader>
 
-        <SidebarContent>
-            <NavMain :items="topItems" class="mt-2" />
+        <SidebarContent class="px-1.5 py-3">
+            <NavMain :items="topItems" class="mt-1" />
             <NavMain v-for="group in groups" :key="group.key" :label="group.label" :icon="group.icon" :items="group.items" collapsible class="mt-1" />
         </SidebarContent>
     </Sidebar>

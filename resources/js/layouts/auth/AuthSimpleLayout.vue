@@ -15,7 +15,7 @@ defineProps<{
             <div class="flex flex-col gap-8">
                 <div class="flex flex-col items-center gap-4">
                     <Link :href="route('home')" class="flex flex-col items-center gap-2 font-medium">
-                        <div class="mb-1 flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-[#c4121a] shadow-md">
+                        <div class="mb-1 flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-[#9b1c2e] shadow-md">
                             <img src="/images/logo-ep.jpg" alt="Elegant Properties" class="h-full w-full object-cover" />
                         </div>
                         <div class="text-center">

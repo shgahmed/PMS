@@ -5,7 +5,10 @@ namespace Modules\Core\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -33,6 +36,7 @@ class UserController
                     'name' => $u->name,
                     'email' => $u->email,
                     'phone' => $u->phone,
+                    'avatar' => $u->avatar,
                     'is_active' => (bool) $u->is_active,
                     'is_owner' => $u->hasRole(config('cpms.owner_role')),
                     'roles' => $u->roles->pluck('name')->values(),
@@ -57,6 +61,7 @@ class UserController
             'roles.*' => ['string', Rule::exists('roles', 'name')],
             'building_ids' => ['nullable', 'array'],
             'building_ids.*' => ['integer', Rule::exists('core_buildings', 'id')],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
         $this->guardOwnerRole($request, $data['roles']);
@@ -71,11 +76,12 @@ class UserController
         $user->syncRoles($data['roles']);
         $user->buildings()->sync($data['building_ids'] ?? []);
         $this->syncPropertyAccess($user, $data['building_ids'] ?? []);
+        $this->storeAvatar($user, $request->file('avatar'));
 
         return back()->with('success', 'User created.');
     }
 
-    /** Name, e-mail, phone and (optionally) a new password. */
+    /** Name, e-mail, phone, optional password and profile picture. */
     public function updateDetails(Request $request, User $user): RedirectResponse
     {
         $this->guardOwnerUser($request, $user);
@@ -85,6 +91,8 @@ class UserController
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($user->id)],
             'password' => ['nullable', Password::defaults()],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_avatar' => ['nullable', 'boolean'],
         ]);
 
         $user->fill(['name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null]);
@@ -93,7 +101,48 @@ class UserController
         }
         $user->save();
 
+        if ($request->boolean('remove_avatar')) {
+            $this->clearAvatar($user);
+        } else {
+            $this->storeAvatar($user, $request->file('avatar'));
+        }
+
         return back()->with('success', 'User updated.');
+    }
+
+    /** Serve a user's profile picture (legacy private uploads). */
+    public function avatar(User $user): HttpResponse
+    {
+        abort_unless($user->avatar_path, 404);
+
+        if (Storage::disk('public')->exists($user->avatar_path)) {
+            return response()->file(Storage::disk('public')->path($user->avatar_path));
+        }
+
+        abort_unless(Storage::disk('local')->exists($user->avatar_path), 404);
+
+        return response()->file(Storage::disk('local')->path($user->avatar_path));
+    }
+
+    private function storeAvatar(User $user, ?UploadedFile $file): void
+    {
+        if (! $file) {
+            return;
+        }
+
+        $this->clearAvatar($user);
+        $user->forceFill(['avatar_path' => $file->store('avatars', 'public')])->save();
+    }
+
+    private function clearAvatar(User $user): void
+    {
+        if (! $user->avatar_path) {
+            return;
+        }
+
+        Storage::disk('public')->delete($user->avatar_path);
+        Storage::disk('local')->delete($user->avatar_path);
+        $user->forceFill(['avatar_path' => null])->save();
     }
 
     public function updateBuildings(Request $request, User $user): RedirectResponse

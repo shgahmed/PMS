@@ -2,15 +2,23 @@
 
 namespace Modules\Construction\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Construction\Database\Factories\EquipmentFactory;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Support\Auditable;
 
 class Equipment extends Model
 {
-    use Auditable;
+    /** @use HasFactory<EquipmentFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): EquipmentFactory
+    {
+        return EquipmentFactory::new();
+    }
 
     public const TYPES = ['mixer', 'vibrator', 'crane', 'hoist', 'pump', 'generator', 'scaffolding', 'other'];
 

@@ -12,7 +12,7 @@ defineProps<{
     <div class="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
         <div class="flex w-full max-w-md flex-col gap-6">
             <Link :href="route('home')" class="flex flex-col items-center gap-2 self-center font-medium">
-                <div class="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-[#c4121a] shadow-md">
+                <div class="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-[#9b1c2e] shadow-md">
                     <img src="/images/logo-ep.jpg" alt="Elegant Properties" class="h-full w-full object-cover" />
                 </div>
                 <div class="text-center">

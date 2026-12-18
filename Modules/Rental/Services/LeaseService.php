@@ -158,6 +158,47 @@ class LeaseService
         return $lease;
     }
 
+    // ---- non-money term corrections -------------------------------------------------------
+
+    /**
+     * Correct due day / grace / late fee / doc URL on a live lease (not rent — use changeRent).
+     * Draft leases may also correct end_date.
+     *
+     * @param  array{due_day: int, grace_days: int, late_fee_rule?: ?array{type: string, value: float}, doc_url?: ?string, end_date?: ?string}  $data
+     */
+    public function updateTerms(Lease $lease, array $data): Lease
+    {
+        return DB::transaction(function () use ($lease, $data) {
+            $lease = Lease::query()->lockForUpdate()->findOrFail($lease->id);
+
+            if (in_array($lease->status, ['terminated', 'renewed'], true)) {
+                $this->fail('status', 'Terms of a finished lease cannot be changed.');
+            }
+
+            $update = [
+                'due_day' => (int) $data['due_day'],
+                'grace_days' => (int) $data['grace_days'],
+                'late_fee_rule' => $data['late_fee_rule'] ?? null,
+                'doc_url' => $data['doc_url'] ?? null,
+            ];
+
+            if (array_key_exists('end_date', $data) && $data['end_date'] !== null && $data['end_date'] !== '') {
+                if ($lease->status !== 'draft') {
+                    $this->fail('end_date', 'End date can only be corrected on a draft lease.');
+                }
+                $end = Carbon::parse($data['end_date'])->startOfDay();
+                if ($end->lte($lease->start_date)) {
+                    $this->fail('end_date', 'End date must be after the start date.');
+                }
+                $update['end_date'] = $end->toDateString();
+            }
+
+            $lease->update($update);
+
+            return $lease;
+        });
+    }
+
     // ---- rent changes ---------------------------------------------------------------------
 
     /** A manual change from a given day. Bills already issued are not touched. */

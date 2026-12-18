@@ -17,7 +17,7 @@ use Modules\Core\Models\Vendor;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Phase 5 v2.1: inspections, material tests, NCR, safety, snags. */
+/** Inspections, material tests, NCR, safety, snags. */
 class QualityTest extends TestCase
 {
     use RefreshDatabase;
@@ -67,6 +67,28 @@ class QualityTest extends TestCase
         $this->assertSame($insp->id, $ncr->source_id);
         $this->assertMatchesRegularExpression('/^NCR-\d{4}-\d{4}$/', $ncr->ncr_no);
         $this->assertSame(1, $this->pm->notifications()->where('data', 'like', '%cons_ncr%')->count());
+    }
+
+    public function test_draft_inspection_can_be_edited_and_cancelled(): void
+    {
+        $this->actingAs($this->engineer)->post(route('construction.projects.quality.inspections.store', $this->project), [
+            'type' => 'rebar', 'floor_label' => '2', 'date' => today()->toDateString(),
+        ])->assertSessionHasNoErrors();
+        $insp = Inspection::query()->firstOrFail();
+
+        $this->actingAs($this->engineer)->put(route('construction.projects.quality.inspections.update', [$this->project, $insp]), [
+            'type' => 'plaster', 'floor_label' => 'Roof', 'date' => today()->toDateString(), 'remark' => 'wait for paint',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('plaster', $insp->refresh()->type);
+        $this->assertSame('Roof', $insp->floor_label);
+
+        $this->actingAs($this->engineer)->post(route('construction.projects.quality.inspections.cancel', [$this->project, $insp]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $insp->refresh()->result);
+
+        $this->actingAs($this->engineer)->put(route('construction.projects.quality.inspections.update', [$this->project, $insp]), [
+            'type' => 'rebar', 'floor_label' => '1', 'date' => today()->toDateString(),
+        ])->assertSessionHasErrors('status');
     }
 
     public function test_pre_pour_pass_needs_every_tick_and_pm_sign_off(): void
@@ -163,5 +185,25 @@ class QualityTest extends TestCase
         $foreman = tap(User::factory()->create(), fn ($u) => $u->assignRole('foreman'));
         $foreman->buildings()->attach($this->project->building_id);
         $this->actingAs($foreman)->get(route('construction.projects.quality', $this->project))->assertForbidden();
+    }
+
+    public function test_factories_seed_quality_snapshot_and_snag_report(): void
+    {
+        Inspection::factory()->create(['project_id' => $this->project->id, 'inspector_id' => $this->engineer->id]);
+        Inspection::factory()->cancelled()->create(['project_id' => $this->project->id, 'inspector_id' => $this->engineer->id]);
+        Ncr::factory()->critical()->create(['project_id' => $this->project->id, 'created_by' => $this->engineer->id]);
+        Snag::factory()->create(['project_id' => $this->project->id, 'unit_label' => '1A', 'created_by' => $this->engineer->id]);
+        Snag::factory()->closed()->create(['project_id' => $this->project->id, 'unit_label' => '1B', 'created_by' => $this->engineer->id]);
+
+        $snap = app(\Modules\Construction\Services\QualityService::class)->snapshot($this->project);
+        $this->assertSame(1, $snap['inspections_open']);
+        $this->assertSame(1, $snap['ncr_open']);
+        $this->assertSame(1, $snap['snags_open']);
+        $this->assertSame(50.0, $snap['snag_percent']);
+
+        $report = app(\Modules\Construction\Services\QualityService::class)->snagReport($this->project);
+        $this->assertCount(1, $report['open']);
+        $this->assertSame('1A', $report['open'][0]['unit']);
+        $this->assertSame(50.0, $report['percent']);
     }
 }

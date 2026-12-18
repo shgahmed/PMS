@@ -25,6 +25,7 @@ defineProps<{
         items: { description: string; amount: number }[];
         payments: { receipt_no: string; date: string; method: string; amount: number }[];
     };
+    canPayOnline: boolean;
 }>();
 
 const { t } = useI18n();
@@ -42,11 +43,15 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                 <p class="text-sm text-muted-foreground">{{ bill.place }} · {{ bill.month }} · {{ t(`enums.bill_status.${bill.status}`) }}</p>
                 <p class="text-xs text-muted-foreground">{{ t('portal.issued_on', { date: bill.issue_date ?? '—' }) }} · {{ t('portal.due_on', { date: bill.due_date }) }}</p>
             </div>
-            <div class="flex gap-2 print:hidden">
+            <div class="flex flex-wrap gap-2 print:hidden">
+                <Button v-if="canPayOnline" as-child size="sm">
+                    <a :href="route('portal.bills.pay', bill.id)">{{ t('portal.pay_online') }}</a>
+                </Button>
                 <Button variant="outline" size="sm" @click="printPage">{{ t('common.print') }}</Button>
                 <Button as-child variant="outline" size="sm"><Link :href="route('portal.bills')">{{ t('common.back') }}</Link></Button>
             </div>
         </div>
+        <p v-if="canPayOnline" class="text-xs text-muted-foreground print:hidden">{{ t('portal.pay_hint') }}</p>
 
         <Card>
             <CardContent class="p-0">

@@ -346,4 +346,42 @@ class PortalTest extends TestCase
         $this->assertSame('failed', $m->fresh()->status);
         $this->assertCount(1, SpyGateway::$sent);
     }
+
+    public function test_unpaid_bill_pay_redirects_to_configured_payment_url(): void
+    {
+        config([
+            'cpms.portal.payment_enabled' => true,
+            'cpms.portal.payment_url' => 'https://pay.demo.test/checkout',
+            'cpms.portal.payment_auto_settle' => true,
+        ]);
+
+        $lease = $this->lease();
+        $bill = $this->issued($lease);
+        $this->loginAs($lease->tenant);
+
+        $this->get("/portal/bills/{$bill->id}")->assertOk()
+            ->assertInertia(fn ($p) => $p->where('canPayOnline', true));
+
+        $away = $this->get("/portal/bills/{$bill->id}/pay");
+        $away->assertRedirect()
+            ->assertRedirectContains('https://pay.demo.test/checkout')
+            ->assertRedirectContains('bill_no='.urlencode($bill->bill_no));
+
+        parse_str(parse_url($away->headers->get('Location'), PHP_URL_QUERY) ?: '', $q);
+        $this->assertNotEmpty($q['return_url'] ?? null);
+
+        $this->get($q['return_url'])->assertRedirect();
+        $bill->refresh();
+        $this->assertSame(0.0, (float) $bill->balance);
+        $this->assertDatabaseHas('rental_payments', [
+            'tenant_id' => $lease->tenant_id,
+            'method' => 'online',
+            'ref_no' => 'PORTAL-'.$bill->bill_no,
+            'status' => 'received',
+        ]);
+
+        $other = $this->lease($this->b2);
+        $foreign = $this->issued($other);
+        $this->get("/portal/bills/{$foreign->id}/pay")->assertNotFound();
+    }
 }

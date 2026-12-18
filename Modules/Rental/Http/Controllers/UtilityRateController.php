@@ -9,14 +9,17 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
-use Modules\Rental\Models\Meter;
 use Modules\Rental\Models\UtilityRate;
 
 /** Tariffs: what a unit of electricity / gas / water costs the tenant. */
 class UtilityRateController
 {
     use ScopesBuildings;
+
+    public function __construct(private readonly MasterDataService $master) {}
 
     /** Rates the user may manage: their buildings' own ones, plus the all-building ones for owner / GM. */
     private function manageable(Request $request)
@@ -50,7 +53,7 @@ class UtilityRateController
             'rates' => $rates,
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'seesAll' => Building::seesAll($request->user()),
-            'types' => Meter::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_METER_TYPE),
             'modes' => UtilityRate::MODES,
             'today' => now()->toDateString(),
         ]);
@@ -84,7 +87,7 @@ class UtilityRateController
     {
         $data = $request->validate([
             'building_id' => ['nullable', 'integer'],
-            'type' => ['required', Rule::in(Meter::TYPES)],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_METER_TYPE))],
             'mode' => ['required', Rule::in(UtilityRate::MODES)],
             'rate' => ['nullable', 'required_if:mode,flat', 'numeric', 'min:0', 'max:99999'],
             'slabs' => ['nullable', 'required_if:mode,slab', 'array', 'min:1', 'max:10'],

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FormSelect from '@/components/FormSelect.vue';
+import InventoryActionButtons from '@/components/inventory/InventoryActionButtons.vue';
 import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -29,7 +30,6 @@ const props = defineProps<{
     vendors: { id: number; name: string }[];
     stores: { id: number; name: string }[];
     filters: { status?: string; vendor_id?: string; store_id?: string; search?: string };
-    can: { create: boolean };
 }>();
 
 const { t } = useI18n();
@@ -73,9 +73,9 @@ const badge = (s: string) =>
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
-                <Button v-if="can.create" as-child><Link :href="route('core.purchasing.create')">{{ t('po.add') }}</Link></Button>
+                <InventoryActionButtons active="purchasing" />
             </div>
             <InventoryTabs active="purchasing" />
 

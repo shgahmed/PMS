@@ -7,8 +7,11 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\Models\Approval;
 use Modules\Core\Models\Building;
 use Modules\Core\Models\Expense;
+use Modules\Core\Models\Payroll;
+use Modules\Core\Models\PayrollLine;
 use Modules\Core\Models\PettyCashAccount;
 use Modules\Core\Models\VendorBill;
 use Modules\Core\Support\Money;
@@ -22,7 +25,11 @@ use Modules\Core\Support\Money;
  */
 class ExpenseService
 {
-    public function __construct(private readonly NumberSeries $numbers, private readonly PettyCashService $petty) {}
+    public function __construct(
+        private readonly NumberSeries $numbers,
+        private readonly PettyCashService $petty,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     /** head_office without a building; construction for a building that is still being built; rental otherwise. */
     private function moduleFor(?int $buildingId): string
@@ -59,9 +66,7 @@ class ExpenseService
                 'created_by' => $user->id,
             ]);
 
-            if ($this->autoApproves($user, $expense)) {
-                $this->approve($expense, $user);
-            }
+            $this->queueApproval($expense, $user);
 
             return $expense->refresh();
         });
@@ -97,13 +102,68 @@ class ExpenseService
             }
 
             $expense->update($attributes);
-
-            // Editing may bring it within the auto-approval limit.
-            if ($this->autoApproves($user, $expense)) {
-                $this->approve($expense, $user);
-            }
+            $this->queueApproval($expense->refresh(), $user);
 
             return $expense->refresh();
+        });
+    }
+
+    /** Called when an Approval row for this expense is decided in the Approvals inbox. */
+    public function onDecided(\Modules\Core\Models\Approval $approval): void
+    {
+        if ($approval->type !== 'expense') {
+            return;
+        }
+
+        $expense = Expense::query()->find($approval->subject_id);
+        if (! $expense || $expense->status !== 'pending') {
+            return;
+        }
+
+        $by = User::query()->find($approval->decided_by) ?? User::query()->find($approval->requested_by);
+        if (! $by) {
+            return;
+        }
+
+        if ($approval->status === 'approved') {
+            $this->approve($expense, $by);
+        } elseif ($approval->status === 'rejected') {
+            $this->reject($expense, $approval->note ?: 'Rejected');
+        }
+    }
+
+    /** Final-chain unapprove: put an approved expense back to pending (and reverse petty cash). */
+    public function onUnapproved(\Modules\Core\Models\Approval $approval): void
+    {
+        if ($approval->type !== 'expense') {
+            return;
+        }
+
+        $expense = Expense::query()->find($approval->subject_id);
+        if (! $expense || $expense->status !== 'approved') {
+            return;
+        }
+
+        $by = User::query()->find($approval->requested_by) ?? auth()->user();
+        if (! $by) {
+            return;
+        }
+
+        DB::transaction(function () use ($expense, $by, $approval) {
+            $expense = Expense::query()->lockForUpdate()->findOrFail($expense->id);
+            if ($expense->status !== 'approved') {
+                return;
+            }
+            if ($expense->payment_method === 'petty_cash') {
+                $this->petty->reverseSpend($expense, $by);
+            }
+            $expense->update([
+                'status' => 'pending',
+                'approved_by' => null,
+                'approved_at' => null,
+                'status_reason' => $approval->note,
+            ]);
+            $this->revertLinkedPayments($expense);
         });
     }
 
@@ -112,6 +172,19 @@ class ExpenseService
         return DB::transaction(function () use ($expense, $by) {
             $expense = Expense::lockForUpdate()->findOrFail($expense->id);
             $this->requireStatus($expense, 'pending', 'Only pending expenses can be approved.');
+
+            // Keep person-chain / self-approve rules: decide via inbox when a step is waiting.
+            $pending = Approval::query()
+                ->where('subject_type', $expense->getMorphClass())
+                ->where('subject_id', $expense->getKey())
+                ->where('status', 'pending')
+                ->orderBy('step')
+                ->first();
+            if ($pending) {
+                $this->approvals->decide($pending, true, $by);
+
+                return $expense->fresh();
+            }
 
             if ($expense->payment_method === 'petty_cash') {
                 $this->petty->spend(PettyCashAccount::findOrFail($expense->petty_cash_account_id), $expense, $by);
@@ -122,17 +195,37 @@ class ExpenseService
                 'approved_by' => $by->can('core.expenses.approve') ? $by->id : null,   // null = auto-approved by limit
                 'approved_at' => now(),
             ]);
+            $this->approvals->cancelFor($expense);
+            $this->syncLinkedPayments($expense->refresh());
 
             return $expense;
         });
     }
 
-    public function reject(Expense $expense, string $reason): Expense
+    public function reject(Expense $expense, string $reason, ?User $by = null): Expense
     {
-        return DB::transaction(function () use ($expense, $reason) {
+        return DB::transaction(function () use ($expense, $reason, $by) {
             $expense = Expense::lockForUpdate()->findOrFail($expense->id);
             $this->requireStatus($expense, 'pending', 'Only pending expenses can be rejected.');
+
+            $pending = Approval::query()
+                ->where('subject_type', $expense->getMorphClass())
+                ->where('subject_id', $expense->getKey())
+                ->where('status', 'pending')
+                ->orderBy('step')
+                ->first();
+            if ($pending) {
+                if (! $by) {
+                    throw ValidationException::withMessages(['status' => 'Cannot reject without a deciding user.']);
+                }
+                $this->approvals->decide($pending, false, $by, $reason);
+
+                return $expense->fresh();
+            }
+
             $expense->update(['status' => 'rejected', 'status_reason' => $reason]);
+            $this->approvals->cancelFor($expense);
+            $this->clearLinkedPayments($expense);
 
             return $expense;
         });
@@ -152,9 +245,30 @@ class ExpenseService
             }
 
             $expense->update(['status' => 'cancelled', 'status_reason' => $reason]);
+            $this->approvals->cancelFor($expense);
 
             return $expense;
         });
+    }
+
+    /** Submit to the Approvals inbox (or auto-approve when the user / amount allows). */
+    private function queueApproval(Expense $expense, User $user): void
+    {
+        $title = $expense->voucher_no.($expense->description ? ' — '.$expense->description : '');
+        $approval = $this->approvals->submit(
+            $expense,
+            'expense',
+            $title,
+            (float) $expense->amount,
+            $expense->building_id,
+            $user,
+            (float) config('cpms.expense_approval_limit', 0),
+            'core.expenses.approve',
+        );
+
+        if ($approval->status === 'approved' && $expense->status === 'pending') {
+            $this->approve($expense, $user);
+        }
     }
 
     /** A payment of a vendor bill: same vendor, within what is left to pay (payments waiting for approval count as paid). */
@@ -181,12 +295,6 @@ class ExpenseService
         }
 
         return $bill->id;
-    }
-
-    private function autoApproves(User $user, Expense $expense): bool
-    {
-        return $user->can('core.expenses.approve')
-            || Money::cents($expense->amount) <= Money::cents(config('cpms.expense_approval_limit'));
     }
 
     private function requireStatus(Expense $expense, string $status, string $message): void
@@ -219,6 +327,75 @@ class ExpenseService
     {
         if ($expense->receipt_path) {
             Storage::disk('local')->delete($expense->receipt_path);
+        }
+    }
+
+    /** Labour / payroll pay() may leave a draft sheet until this expense hits the books. */
+    private function syncLinkedPayments(Expense $expense): void
+    {
+        if ($expense->status !== 'approved') {
+            return;
+        }
+
+        if (class_exists(\Modules\Construction\Models\LabourPayment::class)) {
+            \Modules\Construction\Models\LabourPayment::query()
+                ->where('expense_id', $expense->id)
+                ->where('status', 'draft')
+                ->update(['status' => 'paid']);
+        }
+
+        $lines = PayrollLine::query()->where('expense_id', $expense->id)->where('paid_amount', '<=', 0)->get();
+        foreach ($lines as $line) {
+            $line->update([
+                'paid_amount' => $line->net,
+                'paid_on' => $expense->date,
+            ]);
+            $payroll = Payroll::query()->find($line->payroll_id);
+            if ($payroll) {
+                $unpaid = $payroll->lines()->where('net', '>', 0)->where('paid_amount', '<=', 0)->exists();
+                if (! $unpaid) {
+                    $payroll->update(['status' => 'paid']);
+                }
+            }
+        }
+    }
+
+    /** Rejected expense: free the labour/payroll row so pay can be tried again. */
+    private function clearLinkedPayments(Expense $expense): void
+    {
+        if (class_exists(\Modules\Construction\Models\LabourPayment::class)) {
+            \Modules\Construction\Models\LabourPayment::query()
+                ->where('expense_id', $expense->id)
+                ->where('status', 'draft')
+                ->update([
+                    'expense_id' => null,
+                    'paid_on' => null,
+                    'paid_by' => null,
+                    'payment_method' => null,
+                ]);
+        }
+
+        PayrollLine::query()->where('expense_id', $expense->id)->where('paid_amount', '<=', 0)
+            ->update(['expense_id' => null, 'paid_method' => null, 'paid_on' => null]);
+    }
+
+    /** Unapprove: put linked paid rows back to waiting on this pending expense. */
+    private function revertLinkedPayments(Expense $expense): void
+    {
+        if (class_exists(\Modules\Construction\Models\LabourPayment::class)) {
+            \Modules\Construction\Models\LabourPayment::query()
+                ->where('expense_id', $expense->id)
+                ->where('status', 'paid')
+                ->update(['status' => 'draft']);
+        }
+
+        $lines = PayrollLine::query()->where('expense_id', $expense->id)->where('paid_amount', '>', 0)->get();
+        foreach ($lines as $line) {
+            $line->update(['paid_amount' => 0, 'paid_on' => null]);
+            $payroll = Payroll::query()->find($line->payroll_id);
+            if ($payroll && $payroll->status === 'paid') {
+                $payroll->update(['status' => 'final']);
+            }
         }
     }
 }

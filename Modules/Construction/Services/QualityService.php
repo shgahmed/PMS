@@ -85,6 +85,46 @@ class QualityService
         ]);
     }
 
+    /** Edit a draft (pending / rework) inspection before the result is recorded. */
+    public function updateInspection(Inspection $inspection, array $data): Inspection
+    {
+        if (! in_array($inspection->result, ['pending', 'rework'], true)) {
+            throw ValidationException::withMessages(['status' => 'Only a draft inspection can be edited.']);
+        }
+        $type = $data['type'] ?? $inspection->type;
+        if (! in_array($type, Inspection::TYPES, true)) {
+            throw ValidationException::withMessages(['type' => 'Choose the inspection type.']);
+        }
+
+        $checklist = $inspection->checklist;
+        if ($type === 'pre_pour' && $type !== $inspection->type) {
+            $checklist = collect(Inspection::PRE_POUR_ITEMS)->map(fn ($k) => ['key' => $k, 'ok' => null, 'note' => null])->values()->all();
+        } elseif ($type !== 'pre_pour' && $inspection->type === 'pre_pour') {
+            $checklist = null;
+        }
+
+        $inspection->update([
+            'type' => $type,
+            'floor_label' => array_key_exists('floor_label', $data) ? $data['floor_label'] : $inspection->floor_label,
+            'date' => $data['date'] ?? $inspection->date?->toDateString(),
+            'remark' => array_key_exists('remark', $data) ? $data['remark'] : $inspection->remark,
+            'checklist' => $checklist,
+        ]);
+
+        return $inspection->refresh();
+    }
+
+    /** Cancel a draft inspection so it no longer blocks the open count. */
+    public function cancelInspection(Inspection $inspection): Inspection
+    {
+        if (! in_array($inspection->result, ['pending', 'rework'], true)) {
+            throw ValidationException::withMessages(['status' => 'Only a draft inspection can be cancelled.']);
+        }
+        $inspection->update(['result' => 'cancelled', 'approved_by' => null, 'approved_at' => null]);
+
+        return $inspection->refresh();
+    }
+
     /**
      * Record the result. Fail makes an NCR. Pre-pour pass still waits for the manager.
      *
@@ -437,12 +477,21 @@ class QualityService
         })->sortBy('unit')->values()->all();
         $total = $rows->count();
         $closed = $rows->where('status', 'closed')->count();
+        $open = $rows->where('status', '!=', 'closed')->values()->map(fn (Snag $s) => [
+            'id' => $s->id,
+            'unit' => $s->unit_label,
+            'area' => $s->area,
+            'description' => $s->description,
+            'status' => $s->status,
+            'due' => $s->due_date?->toDateString(),
+        ])->all();
 
         return [
             'total' => $total,
             'closed' => $closed,
             'percent' => $total > 0 ? round(100 * $closed / $total, 1) : 100.0,
             'by_unit' => $list,
+            'open' => $open,
         ];
     }
 

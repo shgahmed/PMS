@@ -83,7 +83,7 @@ const card = 'rounded-2xl border border-white/80 bg-card shadow-[0_4px_24px_-8px
 const ghostBtn =
     'inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted';
 const ctlBtn =
-    'grid h-6 w-6 place-items-center rounded-full text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:pointer-events-none disabled:opacity-30 dark:text-muted-foreground dark:hover:bg-muted';
+    'grid h-6 w-6 place-items-center rounded-full text-slate-500 transition hover:bg-[#9b1c2e]/10 hover:text-[#9b1c2e] disabled:pointer-events-none disabled:opacity-30 dark:text-muted-foreground dark:hover:bg-muted';
 
 /* ---------- data flags ---------- */
 const hasBuildings = computed(() => !!d.value?.buildings?.length);
@@ -110,7 +110,7 @@ const donut = computed(() => {
         owner,
         segments: [
             { value: o.occupied, color: '#10b981' },
-            { value: o.vacant, color: '#c4b5fd' },
+            { value: o.vacant, color: '#e8a0ab' },
             { value: owner, color: '#fbbf24' },
         ],
     };
@@ -120,7 +120,7 @@ const legend = computed(() => {
     if (!o) return [];
     const rows = [
         { label: t('dashboard.occupied'), n: o.occupied, dot: 'bg-emerald-500' },
-        { label: t('dashboard.vacant'), n: o.vacant, dot: 'bg-violet-300' },
+        { label: t('dashboard.vacant'), n: o.vacant, dot: 'bg-[#e8a0ab]' },
     ];
     if (donut.value.owner > 0) rows.push({ label: t('dashboard.owner_units'), n: donut.value.owner, dot: 'bg-amber-400' });
     return rows.map((r) => ({ ...r, p: o.total > 0 ? ((r.n / o.total) * 100).toFixed(1) : '0' }));
@@ -155,7 +155,7 @@ const actions = computed(() => {
             value: x.maintenance.overdue + x.maintenance.due_soon,
             sub: x.maintenance.overdue ? t('dashboard.overdue_n', { n: x.maintenance.overdue }) : undefined,
             icon: Wrench,
-            tone: 'violet',
+            tone: 'brand',
             href: route('rental.maintenance.index'),
         });
     if (isSet(x.approvals)) list.push({ key: 'approvals', label: t('dashboard.act_approvals'), value: x.approvals, icon: ShieldCheck, tone: 'sky', href: route('core.approvals.index') });
@@ -176,7 +176,7 @@ const actions = computed(() => {
             value: x.contracts.expired + x.contracts.expiring,
             sub: x.contracts.expired ? t('dashboard.expired_n', { n: x.contracts.expired }) : undefined,
             icon: FileClock,
-            tone: 'indigo',
+            tone: 'brand',
             href: route('core.contracts.index', { view: 'attention' }),
         });
     if (x.lowStock)
@@ -202,13 +202,13 @@ const actions = computed(() => {
     return list;
 });
 const tiles: Record<string, { box: string; icon: string; num: string }> = {
-    rose: { box: 'bg-rose-50 border-rose-100 dark:bg-rose-500/10 dark:border-rose-500/20', icon: 'text-rose-500', num: 'text-rose-600 dark:text-rose-300' },
-    amber: { box: 'bg-amber-50 border-amber-100 dark:bg-amber-500/10 dark:border-amber-500/20', icon: 'text-amber-500', num: 'text-amber-600 dark:text-amber-300' },
-    violet: { box: 'bg-violet-50 border-violet-100 dark:bg-violet-500/10 dark:border-violet-500/20', icon: 'text-violet-500', num: 'text-violet-600 dark:text-violet-300' },
-    sky: { box: 'bg-sky-50 border-sky-100 dark:bg-sky-500/10 dark:border-sky-500/20', icon: 'text-sky-500', num: 'text-sky-600 dark:text-sky-300' },
-    orange: { box: 'bg-orange-50 border-orange-100 dark:bg-orange-500/10 dark:border-orange-500/20', icon: 'text-orange-500', num: 'text-orange-600 dark:text-orange-300' },
-    indigo: { box: 'bg-indigo-50 border-indigo-100 dark:bg-indigo-500/10 dark:border-indigo-500/20', icon: 'text-indigo-500', num: 'text-indigo-600 dark:text-indigo-300' },
-    emerald: { box: 'bg-emerald-50 border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20', icon: 'text-emerald-500', num: 'text-emerald-600 dark:text-emerald-300' },
+    rose: { box: 'bg-rose-50 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/20', icon: 'text-rose-700', num: 'text-slate-900 dark:text-white' },
+    amber: { box: 'bg-amber-50 border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/20', icon: 'text-amber-700', num: 'text-slate-900 dark:text-white' },
+    brand: { box: 'bg-[rgba(155,28,46,0.06)] border-[rgba(155,28,46,0.2)] dark:bg-[rgba(155,28,46,0.15)] dark:border-[rgba(155,28,46,0.25)]', icon: 'text-[#9b1c2e]', num: 'text-slate-900 dark:text-white' },
+    sky: { box: 'bg-sky-50 border-sky-200 dark:bg-sky-500/10 dark:border-sky-500/20', icon: 'text-sky-700', num: 'text-slate-900 dark:text-white' },
+    orange: { box: 'bg-orange-50 border-orange-200 dark:bg-orange-500/10 dark:border-orange-500/20', icon: 'text-orange-700', num: 'text-slate-900 dark:text-white' },
+    indigo: { box: 'bg-[rgba(155,28,46,0.06)] border-[rgba(155,28,46,0.2)] dark:bg-[rgba(155,28,46,0.15)] dark:border-[rgba(155,28,46,0.25)]', icon: 'text-[#9b1c2e]', num: 'text-slate-900 dark:text-white' },
+    emerald: { box: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/20', icon: 'text-emerald-700', num: 'text-slate-900 dark:text-white' },
 };
 const leaseBadge = (days: number) =>
     days <= 15
@@ -280,15 +280,15 @@ const onDragEnd = () => {
                 <!-- ================= HEADER ================= -->
                 <header class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                     <div>
-                        <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-foreground md:text-[28px]">
+                        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-foreground md:text-[28px]">
                             {{ t('dashboard.welcome', { name: page.props.auth.user.name }) }}
                         </h1>
-                        <p class="mt-1 text-sm text-slate-500 dark:text-muted-foreground">{{ t('dashboard.subtitle') }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('dashboard.subtitle') }}</p>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
                         <span :class="ghostBtn" class="pointer-events-none">
-                            <CalendarDays class="h-4 w-4 text-indigo-500" />
+                            <CalendarDays class="h-4 w-4 text-[#9b1c2e]" />
                             {{ today }}
                         </span>
                         <template v-if="d">
@@ -302,7 +302,7 @@ const onDragEnd = () => {
                         <button
                             type="button"
                             class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold shadow-md transition"
-                            :class="editing ? 'bg-emerald-600 text-white shadow-emerald-500/30 hover:bg-emerald-700' : 'bg-indigo-600 text-white shadow-indigo-500/30 hover:bg-indigo-700'"
+                            :class="editing ? 'bg-emerald-600 text-white shadow-emerald-500/30 hover:bg-emerald-700' : 'bg-[#9b1c2e] text-white shadow-[#9b1c2e]/30 hover:bg-[#861828]'"
                             @click="editing = !editing"
                         >
                             <component :is="editing ? Check : LayoutGrid" class="h-4 w-4" />
@@ -312,7 +312,7 @@ const onDragEnd = () => {
                 </header>
 
                 <!-- ================= CUSTOMISE BAR ================= -->
-                <div v-if="editing" class="sticky top-2 z-30 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-white/90 p-4 shadow-lg shadow-indigo-500/10 backdrop-blur dark:border-border dark:bg-card/90">
+                <div v-if="editing" class="sticky top-2 z-30 flex flex-col gap-3 rounded-2xl border border-[#9b1c2e]/20 bg-white/90 p-4 shadow-lg shadow-[#9b1c2e]/10 backdrop-blur dark:border-border dark:bg-card/90">
                     <p class="text-sm text-slate-600 dark:text-muted-foreground">{{ t('dashboard.edit_hint') }}</p>
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">{{ t('dashboard.hidden_widgets') }}:</span>
@@ -320,7 +320,7 @@ const onDragEnd = () => {
                             v-for="w in layout.hidden.value"
                             :key="w.id"
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+                            class="inline-flex items-center gap-1.5 rounded-full border border-[rgba(155,28,46,0.2)] bg-[rgba(155,28,46,0.06)] px-3 py-1 text-xs font-medium text-[#9b1c2e] transition hover:bg-[rgba(155,28,46,0.1)] dark:border-[rgba(155,28,46,0.3)] dark:bg-[rgba(155,28,46,0.15)] dark:text-rose-300"
                             :title="t('dashboard.w_show')"
                             @click="layout.show(w.id)"
                         >
@@ -346,9 +346,9 @@ const onDragEnd = () => {
                         class="relative flex min-w-0"
                         :class="[
                             ...layout.classes(w),
-                            editing ? 'cursor-grab rounded-2xl outline-dashed outline-2 outline-offset-2 outline-indigo-300/70 active:cursor-grabbing' : '',
+                            editing ? 'cursor-grab rounded-2xl outline-dashed outline-2 outline-offset-2 outline-[#9b1c2e]/40 active:cursor-grabbing' : '',
                             dragId === w.id ? 'opacity-40' : '',
-                            editing && overId === w.id && dragId !== w.id ? 'ring-4 ring-indigo-400/50 ring-offset-2 ring-offset-[#eef0fb]' : '',
+                            editing && overId === w.id && dragId !== w.id ? 'ring-4 ring-[#9b1c2e]/40 ring-offset-2 ring-offset-[#f8eef0]' : '',
                         ]"
                         :draggable="editing"
                         @dragstart="onDragStart(w.id, $event)"
@@ -359,9 +359,9 @@ const onDragEnd = () => {
                         <!-- edit controls -->
                         <div
                             v-if="editing"
-                            class="absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border border-indigo-200 bg-white px-1.5 py-1 shadow-lg dark:border-border dark:bg-card"
+                            class="absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#9b1c2e]/20 bg-white px-1.5 py-1 shadow-lg dark:border-border dark:bg-card"
                         >
-                            <span class="flex items-center gap-1 px-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300" :title="t('dashboard.w_move')">
+                            <span class="flex items-center gap-1 px-1.5 text-[11px] font-semibold text-[#9b1c2e] dark:text-rose-300" :title="t('dashboard.w_move')">
                                 <GripVertical class="h-3.5 w-3.5" /><span class="max-w-[120px] truncate">{{ w.label }}</span>
                             </span>
                             <button type="button" :class="ctlBtn" :title="t('dashboard.w_earlier')" @click="layout.nudge(w.id, -1)"><ChevronLeft class="h-3.5 w-3.5" /></button>
@@ -417,7 +417,7 @@ const onDragEnd = () => {
                                 <div class="flex flex-wrap items-start justify-between gap-2">
                                     <h3 class="text-[15px] font-semibold text-slate-900 dark:text-foreground">{{ t('dashboard.trend') }}</h3>
                                     <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-muted-foreground">
-                                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-indigo-500" />{{ t('dashboard.income') }}</span>
+                                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#9b1c2e]" />{{ t('dashboard.income') }}</span>
                                         <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-teal-400" />{{ t('dashboard.expense') }}</span>
                                     </div>
                                 </div>
@@ -438,22 +438,22 @@ const onDragEnd = () => {
                                             v-for="(m, i) in trend"
                                             :key="m.month"
                                             class="relative flex h-full flex-1 cursor-pointer items-end justify-center gap-1 rounded-lg px-0.5 transition"
-                                            :class="hover === i ? 'bg-indigo-500/[0.07]' : ''"
+                                            :class="hover === i ? 'bg-[rgba(155,28,46,0.07)]' : ''"
                                             @mouseenter="hover = i"
                                         >
                                             <div v-if="hover === i" class="pointer-events-none absolute left-1/2 top-1 z-10 w-36 -translate-x-1/2 rounded-xl border bg-popover p-2.5 text-xs shadow-xl">
                                                 <div class="mb-1.5 font-semibold">{{ monthName(m.month) }} {{ m.month.slice(0, 4) }}</div>
-                                                <div class="flex items-center justify-between gap-2"><span class="flex items-center gap-1.5 text-muted-foreground"><span class="h-2 w-2 rounded-full bg-indigo-500" />{{ t('dashboard.income') }}</span><b class="tabular-nums">{{ money(m.income) }}</b></div>
+                                                <div class="flex items-center justify-between gap-2"><span class="flex items-center gap-1.5 text-muted-foreground"><span class="h-2 w-2 rounded-full bg-[#9b1c2e]" />{{ t('dashboard.income') }}</span><b class="tabular-nums">{{ money(m.income) }}</b></div>
                                                 <div class="mt-1 flex items-center justify-between gap-2"><span class="flex items-center gap-1.5 text-muted-foreground"><span class="h-2 w-2 rounded-full bg-teal-400" />{{ t('dashboard.expense') }}</span><b class="tabular-nums">{{ money(m.expense) }}</b></div>
                                             </div>
                                             <div class="relative flex h-full w-full max-w-[22px] items-end">
                                                 <span
                                                     v-if="barH(m.income) > 0"
-                                                    class="absolute left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[9px] font-medium tabular-nums text-indigo-600 sm:block dark:text-indigo-300"
+                                                    class="absolute left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[9px] font-medium tabular-nums text-[#9b1c2e] sm:block dark:text-rose-300"
                                                     :style="{ bottom: `calc(${barH(m.income)}% + 3px)` }"
                                                     >{{ compact(Number(m.income)) }}</span
                                                 >
-                                                <div class="w-full rounded-t-md bg-gradient-to-t from-indigo-600 to-violet-500 transition-all duration-700" :style="{ height: barH(m.income) + '%' }" />
+                                                <div class="w-full rounded-t-md bg-gradient-to-t from-[#861828] to-[#9b1c2e] transition-all duration-700" :style="{ height: barH(m.income) + '%' }" />
                                             </div>
                                             <div class="relative flex h-full w-full max-w-[22px] items-end">
                                                 <span
@@ -545,10 +545,10 @@ const onDragEnd = () => {
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y">
-                                            <tr v-for="b in d!.buildings" :key="b.id" class="transition hover:bg-indigo-50/40 dark:hover:bg-muted/40">
+                                            <tr v-for="b in d!.buildings" :key="b.id" class="transition hover:bg-[rgba(155,28,46,0.04)] dark:hover:bg-muted/40">
                                                 <td class="px-5 py-3">
                                                     <div class="flex items-center gap-3">
-                                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-100 to-violet-100 text-indigo-600 dark:from-indigo-500/20 dark:to-violet-500/20 dark:text-indigo-300"
+                                                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#9b1c2e]/10 to-rose-100 text-[#9b1c2e] dark:from-[#9b1c2e]/20 dark:to-rose-500/20 dark:text-rose-300"
                                                             ><Building2 class="h-5 w-5"
                                                         /></span>
                                                         <span class="font-semibold text-slate-900 dark:text-foreground">{{ b.name }}</span>
@@ -577,8 +577,8 @@ const onDragEnd = () => {
                             <!-- ============ maintenance ============ -->
                             <section v-else-if="w.id === 'maintenance'" :class="[card, 'p-5']">
                                 <div class="flex items-center justify-between">
-                                    <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><Wrench class="h-4 w-4 text-violet-500" />{{ t('dashboard.maintenance_status') }}</h3>
-                                    <Link :href="route('rental.maintenance.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+                                    <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><Wrench class="h-4 w-4 text-[#9b1c2e]" />{{ t('dashboard.maintenance_status') }}</h3>
+                                    <Link :href="route('rental.maintenance.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-[#9b1c2e] hover:underline dark:text-rose-300"
                                         >{{ t('dashboard.view_all') }}<ChevronRight class="h-3.5 w-3.5"
                                     /></Link>
                                 </div>
@@ -595,7 +595,7 @@ const onDragEnd = () => {
                                         ><b class="tabular-nums">{{ d!.maintenance.overdue }}</b>
                                     </div>
                                     <div class="flex items-center justify-between">
-                                        <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2 w-2 rounded-full bg-indigo-500" />{{ t('dashboard.m_due_week') }}</span
+                                        <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2 w-2 rounded-full bg-[#9b1c2e]" />{{ t('dashboard.m_due_week') }}</span
                                         ><b class="tabular-nums">{{ d!.maintenance.due_soon }}</b>
                                     </div>
                                     <div class="flex items-center justify-between">
@@ -609,7 +609,7 @@ const onDragEnd = () => {
                             <section v-else-if="w.id === 'leases'" :class="[card, 'p-5']">
                                 <div class="flex items-center justify-between">
                                     <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><CalendarClock class="h-4 w-4 text-amber-500" />{{ t('dashboard.lease_expirations') }}</h3>
-                                    <Link :href="route('rental.leases.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+                                    <Link :href="route('rental.leases.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-[#9b1c2e] hover:underline dark:text-rose-300"
                                         >{{ t('dashboard.view_all') }}<ChevronRight class="h-3.5 w-3.5"
                                     /></Link>
                                 </div>
@@ -647,9 +647,9 @@ const onDragEnd = () => {
                                             <component :is="a.icon" class="h-[18px] w-[18px]" :class="tiles[a.tone].icon" />
                                             <ChevronRight class="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
                                         </div>
-                                        <div class="mt-2 truncate text-2xl font-bold leading-none tabular-nums" :class="tiles[a.tone].num">{{ a.value }}</div>
-                                        <div class="mt-1.5 truncate text-xs font-medium text-slate-600 dark:text-muted-foreground">{{ a.label }}</div>
-                                        <div v-if="a.sub" class="mt-0.5 truncate text-[11px] text-slate-500 dark:text-muted-foreground">{{ a.sub }}</div>
+                                        <div class="mt-2 truncate text-2xl font-extrabold leading-none tabular-nums text-slate-900 dark:text-white" :class="tiles[a.tone].num">{{ a.value }}</div>
+                                        <div class="mt-1.5 truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ a.label }}</div>
+                                        <div v-if="a.sub" class="mt-0.5 truncate text-xs font-medium text-slate-600 dark:text-slate-300">{{ a.sub }}</div>
                                     </Link>
                                 </div>
                             </section>
@@ -658,7 +658,7 @@ const onDragEnd = () => {
                             <section v-else-if="w.id === 'defaulters'" :class="[card, 'p-5']">
                                 <div class="flex items-center justify-between">
                                     <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><Users class="h-4 w-4 text-rose-500" />{{ t('dashboard.defaulters') }}</h3>
-                                    <Link :href="route('rental.due.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+                                    <Link :href="route('rental.due.index')" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-[#9b1c2e] hover:underline dark:text-rose-300"
                                         >{{ t('dashboard.view_all') }}<ChevronRight class="h-3.5 w-3.5"
                                     /></Link>
                                 </div>
@@ -681,9 +681,9 @@ const onDragEnd = () => {
                             <!-- ============ roles & modules ============ -->
                             <section v-else-if="w.id === 'access'" :class="[card, 'grid gap-4 p-5 md:grid-cols-2 md:divide-x']">
                                 <div class="flex flex-col gap-3 md:pr-5">
-                                    <div class="flex items-center gap-2 text-sm font-semibold"><ShieldCheck class="h-4 w-4 text-violet-500" />{{ t('dashboard.roles') }}</div>
+                                    <div class="flex items-center gap-2 text-sm font-semibold"><ShieldCheck class="h-4 w-4 text-[#9b1c2e]" />{{ t('dashboard.roles') }}</div>
                                     <div v-if="roles.length" class="flex flex-wrap gap-2">
-                                        <span v-for="r in roles" :key="r" class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">{{ r }}</span>
+                                        <span v-for="r in roles" :key="r" class="rounded-full bg-[#9b1c2e]/10 px-3 py-1 text-xs font-semibold text-[#9b1c2e] dark:bg-[#9b1c2e]/20 dark:text-rose-300">{{ r }}</span>
                                     </div>
                                     <p v-else class="text-sm text-muted-foreground">{{ t('dashboard.no_role') }}</p>
                                 </div>

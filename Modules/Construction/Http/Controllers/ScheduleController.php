@@ -20,6 +20,30 @@ class ScheduleController extends Controller
 {
     public function __construct(private readonly ProjectService $projects) {}
 
+    public function index(Request $request): Response
+    {
+        $projects = Project::query()->visibleTo($request->user())
+            ->whereIn('status', [...Project::OPEN, 'completed'])
+            ->orderBy('name')->limit(300)->get();
+
+        return Inertia::render('Construction/Schedule/Index', [
+            'projects' => $projects->map(function (Project $p) {
+                $planned = $this->projects->plannedProgress($p);
+
+                return [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'status' => $p->status,
+                    'progress' => (float) $p->progress,
+                    'planned_progress' => $planned,
+                    'planned_end' => $p->planned_end?->toDateString(),
+                    'behind' => $planned !== null && (float) $p->progress + 0.5 < (float) $planned,
+                ];
+            })->values(),
+        ]);
+    }
+
     public function show(Request $request, Project $project): Response
     {
         $project = $this->visible($request, $project)->load(['building:id,name', 'phases.tasks.assignee:id,name']);

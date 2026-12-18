@@ -5,10 +5,12 @@ namespace Modules\Core\Models;
 use Modules\Core\Support\Auditable;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Core\Database\Factories\BuildingFactory;
 
 /**
  * Building detail for a portfolio Property of kind=building.
@@ -17,9 +19,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class Building extends Model
 {
-    use Auditable;
+    /** @use HasFactory<BuildingFactory> */
+    use Auditable, HasFactory, SoftDeletes;
 
-    use SoftDeletes;
+    protected static function newFactory(): BuildingFactory
+    {
+        return BuildingFactory::new();
+    }
 
     protected $table = 'core_buildings';
 

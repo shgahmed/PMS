@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Construction\Models\HandoverLog;
 use Modules\Construction\Models\Project;
+use Modules\Construction\Models\Snag;
 use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
 use Modules\Core\Models\Account;
 use Modules\Core\Models\Expense;
@@ -19,7 +20,7 @@ use Modules\Rental\Models\Meter;
 use Modules\Rental\Models\Unit;
 use Tests\TestCase;
 
-/** Phase 5 v2.3: handover wizard — building ops, units, WIP→FA, DLP, idempotent. */
+/** Handover wizard — building ops, units, WIP→FA, DLP, idempotent. */
 class HandoverTest extends TestCase
 {
     use RefreshDatabase;
@@ -105,6 +106,27 @@ class HandoverTest extends TestCase
         ])->assertSessionHasErrors('status');
 
         $this->project->update(['status' => 'completed']);
+        Snag::factory()->create([
+            'project_id' => $this->project->id,
+            'unit_label' => '3A',
+            'description' => 'Crack at parapet',
+        ]);
+        $this->actingAs($this->pm)->get(route('construction.projects.handover', $this->project))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p
+                ->where('ready.ready', false)
+                ->where('canPerform', false)
+                ->has('ready.snag.open', 1)
+                ->where('ready.snag.percent', 0));
+        $this->actingAs($this->pm)->post(route('construction.projects.handover.store', $this->project), [
+            'confirm' => true,
+        ])->assertSessionHasErrors('snags');
+
+        Snag::query()->where('project_id', $this->project->id)->update(['status' => 'closed', 'closed_at' => now()]);
+        $this->actingAs($this->pm)->get(route('construction.projects.handover', $this->project))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p->where('ready.ready', true)->where('ready.snag.percent', 100));
+
         $engineer = tap(User::factory()->create(), fn ($u) => $u->assignRole('site_engineer'));
         $this->actingAs($engineer)->post(route('construction.projects.handover.store', $this->project), [
             'confirm' => true,

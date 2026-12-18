@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Support\Money;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\OtherIncome;
@@ -16,9 +18,12 @@ class OtherIncomeController
 {
     use ScopesBuildings;
 
+    public function __construct(private readonly MasterDataService $master) {}
+
     public function index(Request $request): Response
     {
         $ids = $this->visibleBuildings($request)->pluck('core_buildings.id');
+        $sources = $this->master->options(MasterItem::TYPE_INCOME_SOURCE);
 
         $query = OtherIncome::query()->whereIn('building_id', $ids)
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
@@ -39,7 +44,7 @@ class OtherIncomeController
             'total' => Money::fmt(Money::cents($query->sum('amount'))),
             'filters' => $request->only('building_id', 'source', 'from', 'to'),
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'sources' => OtherIncome::SOURCES,
+            'sources' => $sources,
             'canManage' => $request->user()->can('rental.income.manage'),
             'today' => now()->toDateString(),
         ]);
@@ -49,7 +54,7 @@ class OtherIncomeController
     {
         $data = $request->validate([
             'building_id' => ['required', 'integer'],
-            'source' => ['required', Rule::in(OtherIncome::SOURCES)],
+            'source' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_INCOME_SOURCE))],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'date' => ['required', 'date', 'before_or_equal:today'],
             'note' => ['nullable', 'string', 'max:255'],

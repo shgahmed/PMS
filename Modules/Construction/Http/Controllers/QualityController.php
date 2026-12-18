@@ -137,6 +137,28 @@ class QualityController extends Controller
             ->with('success', 'Inspection opened.');
     }
 
+    public function updateInspection(Request $request, Project $project, Inspection $inspection): RedirectResponse
+    {
+        $this->owned($this->visible($request, $project), $inspection);
+        $data = $request->validate([
+            'type' => ['required', Rule::in(Inspection::TYPES)],
+            'floor_label' => ['nullable', 'string', 'max:80'],
+            'date' => ['required', 'date', 'before_or_equal:today'],
+            'remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $this->quality->updateInspection($inspection, $data);
+
+        return back()->with('success', 'Inspection updated.');
+    }
+
+    public function cancelInspection(Request $request, Project $project, Inspection $inspection): RedirectResponse
+    {
+        $this->owned($this->visible($request, $project), $inspection);
+        $this->quality->cancelInspection($inspection);
+
+        return back()->with('success', 'Inspection cancelled.');
+    }
+
     public function completeInspection(Request $request, Project $project, Inspection $inspection): RedirectResponse
     {
         $this->owned($this->visible($request, $project), $inspection);

@@ -16,12 +16,12 @@ const { t } = useI18n();
             type="button"
             role="radio"
             :aria-checked="model === c"
-            class="rounded-lg border p-3 text-left transition hover:bg-muted/50"
+            class="rounded-lg border border-slate-300 bg-white p-3 text-left transition hover:border-primary/40 hover:bg-primary/5 dark:border-border dark:bg-card"
             :class="model === c ? 'border-primary bg-primary/5 ring-1 ring-primary' : ''"
             @click="model = c"
         >
-            <div class="font-medium">{{ t(`enums.building_type.${c}`) }}</div>
-            <div class="text-xs text-muted-foreground">{{ t(`category.${kind}.${c}`) }}</div>
+            <div class="font-semibold text-slate-900 dark:text-foreground">{{ t(`enums.building_type.${c}`) }}</div>
+            <div class="mt-0.5 text-sm font-medium text-slate-600 dark:text-slate-300">{{ t(`category.${kind}.${c}`) }}</div>
         </button>
     </div>
 </template>

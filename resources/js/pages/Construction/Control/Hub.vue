@@ -25,6 +25,9 @@ const props = defineProps<{
     vendors?: { id: number; name: string }[];
     equipment?: any[];
     rent_cost?: number;
+    rent_settlements?: any[];
+    default_fuel_rate?: number;
+    payment_methods?: string[];
     categories?: { id: number; name: string }[];
     workOrders?: { id: number; wo_no: string; title: string }[];
     vos?: any[];
@@ -51,6 +54,21 @@ const eqForm = useForm({ name: '', type: 'other', ownership: 'owned', rent_rate:
 const saveEq = () => eqForm.post(route('construction.projects.control.equipment.store', props.project.id), { preserveScroll: true, onSuccess: () => eqForm.reset() });
 const usageForm = useForm({ date: props.today, hours: 8, fuel_litre: 0, operator: '', phase_id: '' as string | number });
 const logUsage = (id: number) => usageForm.post(route('construction.projects.control.equipment.usage', [props.project.id, id]), { preserveScroll: true });
+
+const settleForm = useForm({
+    period_from: props.today.slice(0, 8) + '01',
+    period_to: props.today,
+    payment_method: 'cash',
+    fuel_rate: (props.default_fuel_rate ?? '') as string | number,
+    notes: '',
+});
+const settleRent = () => settleForm.post(route('construction.projects.control.equipment.settle', props.project.id), {
+    preserveScroll: true,
+    onSuccess: () => {
+        settleForm.reset('notes');
+        settleForm.fuel_rate = props.default_fuel_rate ?? '';
+    },
+});
 
 const voForm = useForm({ description: '', cost_impact: 0, time_impact_days: 0, work_order_id: '', category_id: '' });
 const saveVo = () => voForm.post(route('construction.projects.control.vo.store', props.project.id), { preserveScroll: true, onSuccess: () => voForm.reset() });
@@ -133,6 +151,42 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                                     </td>
                                 </tr>
                                 <tr v-if="!equipment?.length"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
+                            </tbody>
+                        </table>
+                    </CardContent>
+                </Card>
+                <Card v-if="canManage">
+                    <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
+                        <FormField :label="t('ctl.period_from')"><Input type="date" v-model="settleForm.period_from" /></FormField>
+                        <FormField :label="t('ctl.period_to')"><Input type="date" v-model="settleForm.period_to" /></FormField>
+                        <FormField :label="t('ctl.payment_method')">
+                            <FormSelect v-model="settleForm.payment_method">
+                                <option v-for="m in payment_methods" :key="m" :value="m">{{ m }}</option>
+                            </FormSelect>
+                        </FormField>
+                        <FormField :label="t('ctl.fuel_rate')"><Input type="number" v-model="settleForm.fuel_rate" :placeholder="t('ctl.fuel_rate_hint')" /></FormField>
+                        <FormField :label="t('ctl.notes')"><Input v-model="settleForm.notes" /></FormField>
+                        <div class="flex items-end"><Button :disabled="settleForm.processing" @click="settleRent">{{ t('ctl.settle_rent') }}</Button></div>
+                    </CardContent>
+                </Card>
+                <Card v-if="rent_settlements?.length">
+                    <CardContent class="overflow-x-auto p-0">
+                        <table class="w-full text-sm">
+                            <thead class="border-b bg-muted/50 text-left"><tr>
+                                <th class="px-4 py-2">{{ t('ctl.period') }}</th>
+                                <th class="px-4 py-2 text-right">{{ t('ctl.rent') }}</th>
+                                <th class="px-4 py-2 text-right">{{ t('ctl.fuel') }}</th>
+                                <th class="px-4 py-2 text-right">{{ t('ctl.total') }}</th>
+                                <th class="px-4 py-2">{{ t('ctl.settled_by') }}</th>
+                            </tr></thead>
+                            <tbody>
+                                <tr v-for="s in rent_settlements" :key="s.id" class="border-b last:border-0">
+                                    <td class="px-4 py-2">{{ s.period_from }} – {{ s.period_to }}</td>
+                                    <td class="px-4 py-2 text-right">{{ money(s.rent_amount) }}</td>
+                                    <td class="px-4 py-2 text-right">{{ money(s.fuel_amount) }}</td>
+                                    <td class="px-4 py-2 text-right font-medium">{{ money(s.total) }}</td>
+                                    <td class="px-4 py-2">{{ s.by }}<div class="text-xs text-muted-foreground">{{ s.settled_at }}</div></td>
+                                </tr>
                             </tbody>
                         </table>
                     </CardContent>

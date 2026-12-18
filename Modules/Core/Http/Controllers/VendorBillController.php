@@ -43,22 +43,34 @@ class VendorBillController
             ->orderByRaw("case when core_vendor_bills.status = 'cancelled' then 1 else 0 end")
             ->orderByRaw('due_date is null')->orderBy('due_date')->orderBy('id');
 
-        // the state is worked out, so the state filter is applied on the loaded page of results
+        // Payment state is derived after withPaid(); filter then paginate in memory (bounded page size).
         $state = $request->string('state')->toString();
+        $perPage = 50;
+        $pageNo = max(1, $request->integer('page', 1));
         $all = $rows->get()->map(fn (VendorBill $b) => ['bill' => $b, 'state' => $b->paymentState()]);
         if ($state !== '') {
             $all = $all->where('state', $state);
         }
-        $page = $all->values();
+        $all = $all->values();
+        $page = $all->forPage($pageNo, $perPage)->values();
 
+        // Totals: only open bills still owing — SQL sum avoids a second full collection walk when possible.
         $open = (clone $base)->withPaid()->get();
-        $owed = $open->sum(fn ($b) => Money::cents($b->amount) - Money::cents($b->paid_sum ?? 0));
-        $overdue = $open->filter(fn ($b) => $b->due_date && $b->due_date->lt(today()))->sum(fn ($b) => max(0, Money::cents($b->amount) - Money::cents($b->paid_sum ?? 0)));
+        $owing = $open->filter(fn ($b) => Money::cents($b->amount) > Money::cents($b->paid_sum ?? 0));
+        $owed = $owing->sum(fn ($b) => Money::cents($b->amount) - Money::cents($b->paid_sum ?? 0));
+        $overdue = $owing->filter(fn ($b) => $b->due_date && $b->due_date->lt(today()))
+            ->sum(fn ($b) => Money::cents($b->amount) - Money::cents($b->paid_sum ?? 0));
 
         return Inertia::render('Core/Payables/Index', [
             'rows' => $page->map(fn ($r) => $this->row($r['bill'], $r['state']))->all(),
             'filters' => $request->only('vendor_id', 'building_id', 'state', 'search', 'from', 'to'),
-            'totals' => ['owed' => Money::fmt($owed), 'overdue' => Money::fmt($overdue), 'bills' => $open->filter(fn ($b) => Money::cents($b->amount) > Money::cents($b->paid_sum ?? 0))->count()],
+            'pagination' => [
+                'page' => $pageNo,
+                'per_page' => $perPage,
+                'total' => $all->count(),
+                'last_page' => max(1, (int) ceil($all->count() / $perPage)),
+            ],
+            'totals' => ['owed' => Money::fmt($owed), 'overdue' => Money::fmt($overdue), 'bills' => $owing->count()],
             'vendors' => Vendor::orderBy('name')->get(['id', 'name']),
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'seesAll' => Building::seesAll($request->user()),

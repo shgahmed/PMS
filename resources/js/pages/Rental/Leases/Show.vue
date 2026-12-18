@@ -17,6 +17,7 @@ const props = defineProps<{
     depositTypes: string[];
     charges: { id: number; amount: string; name: string; name_bn: string | null }[];
     chargeTypes: { id: number; name: string; name_bn: string | null; default_amount: string | null }[];
+    lateFeeTypes: string[];
     today: string;
     canManage: boolean;
     notice: { given_on: string | null; move_out_on: string; note: string | null } | null;
@@ -43,7 +44,7 @@ const { t } = useI18n();
 const page = usePage();
 // errors from actions that have no form of their own (e.g. activate)
 const pageErrors = computed(() => {
-    const own = ['terminated_at', 'termination_reason', 'type', 'amount', 'date', 'method', 'note', 'charge_type_id', 'given_on', 'move_out_on', 'new_rent', 'effective_on'];
+    const own = ['terminated_at', 'termination_reason', 'type', 'amount', 'date', 'method', 'note', 'charge_type_id', 'given_on', 'move_out_on', 'new_rent', 'effective_on', 'due_day', 'grace_days', 'late_fee_type', 'late_fee_value', 'doc_url', 'end_date'];
     return Object.fromEntries(
         Object.entries((page.props.errors ?? {}) as Record<string, string>).filter(([k]) => !own.includes(k) && !(k === 'status' && showTerminate.value)),
     );
@@ -89,6 +90,24 @@ const removeNotice = () => router.delete(route('rental.leases.notice.cancel', l.
 const rentForm = useForm({ new_rent: '' as number | string, effective_on: props.today, note: '' });
 const saveRent = () => rentForm.post(route('rental.leases.rent', l.value.id), { preserveScroll: true, onSuccess: () => rentForm.reset('new_rent', 'note') });
 const rentEditable = computed(() => ['draft', 'active', 'expired'].includes(l.value.status));
+const termsEditable = computed(() => !['terminated', 'renewed'].includes(l.value.status));
+const termsForm = useForm({
+    due_day: props.lease.due_day ?? 5,
+    grace_days: props.lease.grace_days ?? 0,
+    late_fee_type: props.lease.late_fee_rule?.type ?? '',
+    late_fee_value: props.lease.late_fee_rule?.value ?? '',
+    doc_url: props.lease.doc_url ?? '',
+    end_date: props.lease.end_date ?? '',
+});
+const saveTerms = () =>
+    termsForm
+        .transform(({ late_fee_type, late_fee_value, end_date, ...rest }) => ({
+            ...rest,
+            late_fee_type: late_fee_type || null,
+            late_fee_value: late_fee_type ? late_fee_value : null,
+            ...(l.value.status === 'draft' ? { end_date } : {}),
+        }))
+        .put(route('rental.leases.terms', l.value.id), { preserveScroll: true });
 const field = (label: string, value: unknown) => ({ label, value });
 const terms = computed(() => [
     field(t('leases.rent'), money(l.value.rent)),
@@ -101,6 +120,7 @@ const terms = computed(() => [
     field(t('leases.grace_days'), l.value.grace_days),
     field(t('leases.notice_days'), l.value.notice_period_days),
     field(t('leases.late_fee_type'), l.value.late_fee_rule ? `${t(`enums.late_fee.${l.value.late_fee_rule.type}`)}: ${l.value.late_fee_rule.value}` : '—'),
+    field(t('leases.doc_url'), l.value.doc_url || '—'),
 ]);
 </script>
 
@@ -168,6 +188,34 @@ const terms = computed(() => [
                     </div>
                     <p v-if="l.termination_reason" class="md:col-span-2">{{ t('leases.reason') }}: {{ l.termination_reason }}</p>
                 </CardContent>
+                <form
+                    v-if="canManage && termsEditable"
+                    class="grid items-end gap-3 border-t p-4 md:grid-cols-3"
+                    @submit.prevent="saveTerms"
+                >
+                    <FormField v-if="l.status === 'draft'" :label="t('leases.end_date')" for="t_end" :error="termsForm.errors.end_date">
+                        <Input id="t_end" type="date" :min="l.start_date" v-model="termsForm.end_date" required />
+                    </FormField>
+                    <FormField :label="t('leases.due_day')" for="t_due" :error="termsForm.errors.due_day">
+                        <Input id="t_due" type="number" min="1" max="28" v-model="termsForm.due_day" required />
+                    </FormField>
+                    <FormField :label="t('leases.grace_days')" for="t_grace" :error="termsForm.errors.grace_days">
+                        <Input id="t_grace" type="number" min="0" max="60" v-model="termsForm.grace_days" required />
+                    </FormField>
+                    <FormField :label="t('leases.late_fee_type')" for="t_lft" :error="termsForm.errors.late_fee_type">
+                        <FormSelect id="t_lft" v-model="termsForm.late_fee_type" :placeholder="t('leases.late_fee_none')">
+                            <option v-for="o in lateFeeTypes" :key="o" :value="o">{{ t(`enums.late_fee.${o}`) }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField v-if="termsForm.late_fee_type" :label="t('leases.late_fee_value')" for="t_lfv" :error="termsForm.errors.late_fee_value">
+                        <Input id="t_lfv" type="number" step="0.01" min="0" v-model="termsForm.late_fee_value" required />
+                    </FormField>
+                    <FormField :label="t('leases.doc_url')" for="t_doc" :error="termsForm.errors.doc_url" class="md:col-span-2">
+                        <Input id="t_doc" v-model="termsForm.doc_url" />
+                    </FormField>
+                    <Button type="submit" :disabled="termsForm.processing">{{ t('leases.correct_terms') }}</Button>
+                    <p v-if="(termsForm.errors as any).status" class="text-sm text-red-600 md:col-span-3">{{ (termsForm.errors as any).status }}</p>
+                </form>
             </Card>
 
             <Card v-if="settlement">

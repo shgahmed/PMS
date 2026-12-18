@@ -8,21 +8,25 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Modules\Core\Models\Land;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Property;
-use Modules\Core\Models\Vehicle;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\PropertyService;
 
 /** Portfolio of every owned asset: buildings, land, vehicles and other. */
 class PropertyController extends Controller
 {
-    public function __construct(private readonly PropertyService $properties) {}
+    public function __construct(
+        private readonly PropertyService $properties,
+        private readonly MasterDataService $master,
+    ) {}
 
     public function index(Request $request): Response
     {
+        $kinds = $this->master->codes(MasterItem::TYPE_PROPERTY_CATEGORY);
         $filters = $request->validate([
-            'kind' => ['nullable', Rule::in(Property::KINDS)],
+            'kind' => ['nullable', 'string', Rule::in($kinds)],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -34,10 +38,12 @@ class PropertyController extends Controller
             ->limit(500)->get();
 
         $counts = Property::query()->visibleTo($request->user())->selectRaw('kind, count(*) as n')->groupBy('kind')->pluck('n', 'kind');
+        $categories = $this->master->options(MasterItem::TYPE_PROPERTY_CATEGORY);
 
         return Inertia::render('Core/Properties/Index', [
             'properties' => $rows->map(fn (Property $p) => $this->row($p)),
-            'counts' => collect(Property::KINDS)->mapWithKeys(fn ($k) => [$k => (int) ($counts[$k] ?? 0)]),
+            'categories' => $categories,
+            'counts' => collect($categories)->mapWithKeys(fn ($c) => [$c['code'] => (int) ($counts[$c['code']] ?? 0)]),
             'filters' => ['kind' => $filters['kind'] ?? '', 'q' => $filters['q'] ?? ''],
             'canManage' => $request->user()->can('core.properties.manage'),
         ]);
@@ -45,9 +51,10 @@ class PropertyController extends Controller
 
     public function create(Request $request): Response|RedirectResponse
     {
+        $kinds = $this->master->codes(MasterItem::TYPE_PROPERTY_CATEGORY);
         $kind = $request->query('kind', 'land');
-        if (! in_array($kind, Property::KINDS, true)) {
-            $kind = 'land';
+        if (! in_array($kind, $kinds, true)) {
+            $kind = in_array('land', $kinds, true) ? 'land' : ($kinds[0] ?? 'other');
         }
         // Buildings are still created from the rental Buildings screen (floors / units).
         if ($kind === 'building') {
@@ -214,7 +221,7 @@ class PropertyController extends Controller
     private function validated(Request $request, ?Property $property = null): array
     {
         return $request->validate([
-            'kind' => [$property ? 'sometimes' : 'required', Rule::in(Property::KINDS)],
+            'kind' => [$property ? 'sometimes' : 'required', Rule::in($this->master->codes(MasterItem::TYPE_PROPERTY_CATEGORY))],
             'code' => [
                 'required', 'string', 'max:20',
                 Rule::unique('core_properties', 'code')->where('org_id', Organization::current()->id)->ignore($property?->id),
@@ -222,8 +229,8 @@ class PropertyController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
             'area' => ['nullable', 'string', 'max:100'],
-            'ownership_type' => ['required', Rule::in(Property::OWNERSHIP)],
-            'lifecycle_status' => ['required', Rule::in(Property::LIFECYCLE)],
+            'ownership_type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_PROPERTY_OWNERSHIP))],
+            'lifecycle_status' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_PROPERTY_LIFECYCLE))],
             'notes' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['required', 'boolean'],
             'total_investment_cost' => ['nullable', 'numeric', 'min:0'],
@@ -236,7 +243,7 @@ class PropertyController extends Controller
         if ($kind === 'land') {
             return $request->validate([
                 'land_area' => ['nullable', 'numeric', 'min:0'],
-                'land_unit' => ['nullable', Rule::in(Land::UNITS)],
+                'land_unit' => ['nullable', Rule::in($this->master->codes(MasterItem::TYPE_LAND_UNIT))],
                 'plot_no' => ['nullable', 'string', 'max:50'],
                 'dag_no' => ['nullable', 'string', 'max:80'],
                 'khatian_no' => ['nullable', 'string', 'max:80'],
@@ -254,7 +261,7 @@ class PropertyController extends Controller
                 'year' => ['nullable', 'integer', 'min:1950', 'max:2100'],
                 'vin' => ['nullable', 'string', 'max:40'],
                 'color' => ['nullable', 'string', 'max:40'],
-                'fuel_type' => ['nullable', Rule::in(Vehicle::FUELS)],
+                'fuel_type' => ['nullable', Rule::in($this->master->codes(MasterItem::TYPE_VEHICLE_FUEL))],
                 'fitness_expires_on' => ['nullable', 'date'],
                 'tax_token_expires_on' => ['nullable', 'date'],
                 'insurance_expires_on' => ['nullable', 'date'],
@@ -262,7 +269,7 @@ class PropertyController extends Controller
         }
 
         return $request->validate([
-            'type' => ['nullable', Rule::in(['residential', 'commercial', 'mixed'])],
+            'type' => ['nullable', Rule::in($this->master->codes(MasterItem::TYPE_BUILDING_TYPE))],
             'floors_count' => ['nullable', 'integer', 'min:0', 'max:100'],
         ]);
     }
@@ -271,11 +278,11 @@ class PropertyController extends Controller
     private function options(): array
     {
         return [
-            'kinds' => Property::KINDS,
-            'ownership' => Property::OWNERSHIP,
-            'lifecycle' => Property::LIFECYCLE,
-            'land_units' => Land::UNITS,
-            'fuels' => Vehicle::FUELS,
+            'kinds' => $this->master->options(MasterItem::TYPE_PROPERTY_CATEGORY),
+            'ownership' => $this->master->codes(MasterItem::TYPE_PROPERTY_OWNERSHIP),
+            'lifecycle' => $this->master->codes(MasterItem::TYPE_PROPERTY_LIFECYCLE),
+            'land_units' => $this->master->codes(MasterItem::TYPE_LAND_UNIT),
+            'fuels' => $this->master->codes(MasterItem::TYPE_VEHICLE_FUEL),
         ];
     }
 }

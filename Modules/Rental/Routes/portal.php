@@ -24,6 +24,8 @@ Route::middleware(['web'])->prefix('portal')->name('portal.')->group(function ()
         Route::post('sms-preference', [PortalController::class, 'smsPreference'])->name('sms');
         Route::get('bills', [PortalController::class, 'bills'])->name('bills');
         Route::get('bills/{bill}', [PortalController::class, 'bill'])->name('bills.show')->whereNumber('bill');
+        Route::get('bills/{bill}/pay', [PortalController::class, 'pay'])->name('bills.pay')->whereNumber('bill');
+        Route::get('pay/return', [PortalController::class, 'payReturn'])->name('pay.return');
         Route::get('payments', [PortalController::class, 'payments'])->name('payments');
         Route::get('payments/{payment}', [PortalController::class, 'payment'])->name('payments.show')->whereNumber('payment');
         Route::get('complaints', [PortalController::class, 'complaints'])->name('complaints');

@@ -123,7 +123,7 @@ class ExpenseTest extends TestCase
     public function test_reject_and_cancel_keep_the_record(): void
     {
         $pending = $this->service()->create($this->payload(['amount' => 9000]), $this->caretaker);
-        $this->service()->reject($pending, 'No quotation attached');
+        $this->service()->reject($pending, 'No quotation attached', $this->accountant);
         $this->assertSame('rejected', $pending->fresh()->status);
         $this->assertSame('No quotation attached', $pending->fresh()->status_reason);
 

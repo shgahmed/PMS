@@ -86,6 +86,7 @@ const stat = (k: string) => money(s.value[k]);
                     <Button :disabled="!note.trim()" @click="decide('reject')">{{ t('wo.reject') }}</Button>
                 </CardContent>
             </Card>
+            <p v-if="workOrder.status === 'submitted'" class="text-sm text-muted-foreground">{{ t('wo.approval_path_note') }}</p>
             <p v-if="workOrder.decided_by" class="text-sm text-muted-foreground">{{ t('wo.decided_by') }}: {{ workOrder.decided_by }} · {{ workOrder.decided_at }}<span v-if="workOrder.decision_note"> - {{ workOrder.decision_note }}</span></p>
             <p v-if="workOrder.terms" class="text-sm">{{ workOrder.terms }}</p>
 

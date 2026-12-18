@@ -159,6 +159,34 @@ class LeaseLifecycleTest extends TestCase
         $this->actingAs($this->manager)->post("/rental/leases/{$lease->id}/rent", ['effective_on' => '2000-01-01'] + $payload)->assertSessionHasErrors('effective_on');
     }
 
+    public function test_non_money_terms_can_be_corrected_on_active_and_draft(): void
+    {
+        $lease = $this->lease(null, ['due_day' => 5, 'grace_days' => 0]);
+        $payload = ['due_day' => 10, 'grace_days' => 7, 'late_fee_type' => 'flat', 'late_fee_value' => 250, 'doc_url' => 'https://example.com/lease.pdf'];
+
+        $this->actingAs($this->manager)->put("/rental/leases/{$lease->id}/terms", $payload)->assertSessionHasNoErrors();
+        $lease->refresh();
+        $this->assertSame(10, $lease->due_day);
+        $this->assertSame(7, $lease->grace_days);
+        $this->assertEquals('flat', $lease->late_fee_rule['type']);
+        $this->assertEquals(250, $lease->late_fee_rule['value']);
+        $this->assertSame('https://example.com/lease.pdf', $lease->doc_url);
+
+        $this->actingAs($this->manager)->put("/rental/leases/{$lease->id}/terms", ['due_day' => 0, 'grace_days' => 7])->assertSessionHasErrors('due_day');
+        $this->actingAs($this->manager)->put("/rental/leases/{$lease->id}/terms", ['due_day' => 10, 'grace_days' => 99])->assertSessionHasErrors('grace_days');
+        $this->actingAs($this->caretaker)->put("/rental/leases/{$lease->id}/terms", $payload)->assertForbidden();
+
+        $draft = $this->lease(null, ['status' => 'draft', 'end_date' => today()->addMonths(6)->toDateString()]);
+        $newEnd = today()->addYear()->toDateString();
+        $this->actingAs($this->manager)->put("/rental/leases/{$draft->id}/terms", [
+            'due_day' => 8, 'grace_days' => 2, 'end_date' => $newEnd,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($newEnd, $draft->fresh()->end_date->toDateString());
+
+        $ended = $this->lease(null, ['status' => 'terminated']);
+        $this->actingAs($this->manager)->put("/rental/leases/{$ended->id}/terms", ['due_day' => 12, 'grace_days' => 1])->assertSessionHasErrors('status');
+    }
+
     // ---- yearly increment -------------------------------------------------------------------
 
     public function test_the_daily_job_applies_every_missed_increment(): void

@@ -67,6 +67,7 @@ const draft = computed(() => props.budget?.status !== 'approved');
 const build = useForm({ contingency_percent: props.budget?.contingency_percent ?? '5' });
 const doBuild = () => build.post(route('construction.projects.budget.build', props.project.id), { preserveScroll: true });
 const approve = () => confirm(t('budgetc.confirm_approve')) && router.post(route('construction.projects.budget.approve', props.project.id), {}, { preserveScroll: true });
+const submit = () => confirm(t('budgetc.confirm_submit', t('budgetc.confirm_approve'))) && router.post(route('construction.projects.budget.submit', props.project.id), {}, { preserveScroll: true });
 const reopen = () => confirm(t('budgetc.confirm_reopen')) && router.post(route('construction.projects.budget.reopen', props.project.id), {}, { preserveScroll: true });
 
 // ───── hand-typed lines ─────
@@ -108,6 +109,7 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button v-if="canApprove && budget && draft && Number(budget.total) > 0" size="sm" @click="approve">{{ t('budgetc.approve') }}</Button>
+                    <Button v-else-if="canEdit && budget && draft && Number(budget.total) > 0" size="sm" @click="submit">{{ t('budgetc.submit', 'Send for approval') }}</Button>
                     <Button v-if="canApprove && budget && !draft" size="sm" variant="outline" @click="reopen">{{ t('budgetc.reopen') }}</Button>
                     <Button v-if="canEdit" as-child size="sm" variant="outline"><Link :href="route('construction.projects.boq', project.id)">{{ t('boq.title') }}</Link></Button>
                 </div>

@@ -34,11 +34,15 @@ const f = reactive({
     priority: props.filters.priority ?? '',
     q: props.filters.q ?? '',
     mine: props.filters.mine ?? '',
+    tenant_id: props.filters.tenant_id ?? '',
 });
 watch(f, () => {
     const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '' && v !== null));
     router.get(route('rental.complaints.index'), query, { preserveState: true, replace: true });
 });
+const clearTenant = () => {
+    f.tenant_id = '';
+};
 
 const prio: Record<string, string> = { low: 'bg-slate-100 text-slate-700', normal: 'bg-sky-100 text-sky-800', high: 'bg-amber-100 text-amber-800', urgent: 'bg-red-100 text-red-800' };
 const stat: Record<string, string> = {
@@ -82,6 +86,11 @@ const stat: Record<string, string> = {
                     <div class="text-sm text-muted-foreground">{{ t('complaints.avg_hours') }}</div>
                     <div class="text-3xl font-semibold">{{ summary.avg_hours === null ? '—' : summary.avg_hours }}</div>
                 </CardContent></Card>
+            </div>
+
+            <div v-if="f.tenant_id" class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="rounded-full bg-muted px-2 py-0.5">{{ t('complaints.tenant') }} #{{ f.tenant_id }}</span>
+                <Button size="sm" variant="outline" @click="clearTenant">{{ t('common.clear') }}</Button>
             </div>
 
             <div class="grid gap-3 md:grid-cols-3 lg:grid-cols-6">

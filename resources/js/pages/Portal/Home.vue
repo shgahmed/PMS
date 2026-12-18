@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n';
 defineProps<{
     leases: { id: number; lease_no: string; building: string | null; unit_no: string | null; rent: number; start_date: string; end_date: string; planned_move_out: string | null }[];
     due: { total: number; overdue: number; next: { id: number; bill_no: string; billing_month: string; due_date: string; balance: string } | null };
+    canPayOnline: boolean;
     lastPayment: { id: number; receipt_no: string; date: string; amount: string; method: string } | null;
     notices: { id: number; title: string; body: string; is_pinned: boolean; starts_on: string }[];
     openComplaints: number;
@@ -37,9 +38,14 @@ const money = (v: number | string) => Number(v).toLocaleString(undefined, { mini
                     </div>
                     <div v-else class="mt-1 text-xs text-green-700">{{ t('portal.all_paid') }}</div>
                 </div>
-                <Button v-if="due.next" as-child variant="outline">
-                    <Link :href="route('portal.bills.show', due.next.id)">{{ t('portal.view_bill') }}</Link>
-                </Button>
+                <div v-if="due.next" class="flex flex-wrap gap-2">
+                    <Button v-if="canPayOnline" as-child>
+                        <a :href="route('portal.bills.pay', due.next.id)">{{ t('portal.pay_online') }}</a>
+                    </Button>
+                    <Button as-child variant="outline">
+                        <Link :href="route('portal.bills.show', due.next.id)">{{ t('portal.view_bill') }}</Link>
+                    </Button>
+                </div>
             </CardContent>
         </Card>
 

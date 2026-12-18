@@ -4,16 +4,24 @@ namespace Modules\Construction\Models;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Construction\Database\Factories\ProjectFactory;
 use Modules\Core\Models\Building;
 use Modules\Core\Support\Auditable;
 
 /** One construction project: its land, its schedule (phases and tasks), its permits and the people around it. */
 class Project extends Model
 {
-    use Auditable;
+    /** @use HasFactory<ProjectFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): ProjectFactory
+    {
+        return ProjectFactory::new();
+    }
 
     public const STATUSES = ['planning', 'approvals', 'active', 'on_hold', 'completed', 'handed_over', 'cancelled'];
 

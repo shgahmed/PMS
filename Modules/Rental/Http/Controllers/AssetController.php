@@ -15,6 +15,8 @@ use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Expense;
 use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\Vendor;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Models\Asset;
 use Modules\Rental\Models\MaintenanceLog;
 use Modules\Rental\Models\MaintenanceSchedule;
@@ -28,7 +30,10 @@ class AssetController
 
     private const FIELDS = ['code', 'name', 'category', 'location', 'brand', 'model', 'serial_no', 'installed_on', 'warranty_until', 'vendor_id', 'status', 'notes'];
 
-    public function __construct(private readonly AssetService $assets) {}
+    public function __construct(
+        private readonly AssetService $assets,
+        private readonly MasterDataService $master,
+    ) {}
 
     private function authorizeAsset(Request $request, Asset $asset): void
     {
@@ -63,7 +68,7 @@ class AssetController
         return Inertia::render('Rental/Assets/Index', [
             'assets' => $rows,
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'categories' => Asset::CATEGORIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_ASSET_CATEGORY),
             'statuses' => Asset::STATUSES,
             'filters' => $request->only('building_id', 'category', 'status', 'search'),
         ]);
@@ -281,7 +286,7 @@ class AssetController
         return [
             'buildings' => $this->visibleBuildings($request)->where('is_active', true)->orderBy('name')->get(['core_buildings.id', 'name']),
             'vendors' => Vendor::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'categories' => Asset::CATEGORIES,
+            'categories' => $this->master->codes(MasterItem::TYPE_ASSET_CATEGORY),
             'statuses' => Asset::STATUSES,
         ];
     }
@@ -301,7 +306,7 @@ class AssetController
         return $request->validate(($withBuilding ? ['building_id' => ['required', 'integer', 'exists:core_buildings,id']] : []) + [
             'code' => ['nullable', 'string', 'max:30'],
             'name' => ['required', 'string', 'max:150'],
-            'category' => ['required', Rule::in(Asset::CATEGORIES)],
+            'category' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_ASSET_CATEGORY))],
             'location' => ['nullable', 'string', 'max:120'],
             'brand' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:80'],

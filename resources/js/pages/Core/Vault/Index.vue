@@ -30,7 +30,7 @@ const props = defineProps<{
     documents: Row[];
     counts: { expired: number; expiring: number; valid: number; none: number };
     filters: { building_id: string; category: string; group: string; state: string; q: string };
-    categories: string[];
+    categories: ({ code: string; label: string } | string)[];
     groups: string[];
     buildings: { id: number; name: string }[];
     headOffice: boolean;
@@ -38,6 +38,10 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const categoryOptions = computed(() =>
+    props.categories.map((c) => (typeof c === 'string' ? { code: c, label: t(`vault.cat.${c}`, c) } : c)),
+);
+const catLabel = (code: string) => categoryOptions.value.find((c) => c.code === code)?.label ?? t(`vault.cat.${code}`, code);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('docs.title'), href: '/documents' },
@@ -102,7 +106,7 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
                     <option v-for="g in groups" :key="g" :value="g">{{ t(`docs.group.${g}`) }}</option>
                 </FormSelect>
                 <FormSelect v-model="f.category" :placeholder="t('common.all_types')">
-                    <option v-for="c in categories" :key="c" :value="c">{{ t(`vault.cat.${c}`) }}</option>
+                    <option v-for="c in categoryOptions" :key="c.code" :value="c.code">{{ c.label }}</option>
                 </FormSelect>
             </div>
 
@@ -126,7 +130,7 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
                                     <Link :href="route('core.vault.show', r.id)" class="inline-flex items-center gap-1.5 font-medium hover:underline">
                                         <Lock v-if="r.confidential" class="size-3.5 text-muted-foreground" :title="t('vault.confidential')" />{{ r.title }}
                                     </Link>
-                                    <div class="text-xs text-muted-foreground">{{ [t(`vault.cat.${r.category}`), r.reference_no].filter(Boolean).join(' · ') }} · v{{ r.version_no }}</div>
+                                    <div class="text-xs text-muted-foreground">{{ [catLabel(r.category), r.reference_no].filter(Boolean).join(' · ') }} · v{{ r.version_no }}</div>
                                 </td>
                                 <td class="px-4 py-2">{{ r.building ?? t('inventory.head_office') }}</td>
                                 <td class="px-4 py-2">{{ r.issued_on ?? '—' }}</td>

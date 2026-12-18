@@ -21,7 +21,7 @@ const tabs = [
                 v-if="can(tab.permission)"
                 :href="route(tab.route)"
                 class="-mb-px border-b-2 px-3 py-2 text-sm"
-                :class="active === tab.key ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'"
+                :class="active === tab.key ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
             >
                 {{ t(`admin_tabs.${tab.key}`) }}
             </Link>

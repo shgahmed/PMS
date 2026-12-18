@@ -14,7 +14,7 @@ const props = defineProps<{
     property: Record<string, any> | null;
     kind: string;
     options: {
-        kinds: string[];
+        kinds: { code: string; label: string }[] | string[];
         ownership: string[];
         lifecycle: string[];
         land_units: string[];
@@ -24,13 +24,15 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const editing = computed(() => props.property !== null);
-const kind = computed(() => props.property?.kind ?? props.kind);
+const kindOptions = computed(() =>
+    (props.options.kinds ?? []).map((k) => (typeof k === 'string' ? { code: k, label: t(`props.kind.${k}`, k) } : k)),
+);
 
 const land = props.property?.land ?? {};
 const vehicle = props.property?.vehicle ?? {};
 
 const form = useForm({
-    kind: kind.value,
+    kind: props.property?.kind ?? props.kind,
     code: props.property?.code ?? '',
     name: props.property?.name ?? '',
     address: props.property?.address ?? '',
@@ -61,6 +63,8 @@ const form = useForm({
     insurance_expires_on: vehicle.insurance_expires_on ?? '',
 });
 
+const kind = computed(() => form.kind);
+
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('props.title'), href: '/properties' },
@@ -83,7 +87,12 @@ const submit = () => {
             <Card>
                 <CardContent class="pt-6">
                     <form class="grid gap-4 md:grid-cols-2" @submit.prevent="submit">
-                        <input type="hidden" v-model="form.kind" />
+                        <FormField v-if="!editing" :label="t('master.types.property_category')" for="p_kind" :error="form.errors.kind">
+                            <FormSelect id="p_kind" v-model="form.kind" required>
+                                <option v-for="k in kindOptions" :key="k.code" :value="k.code">{{ k.label }}</option>
+                            </FormSelect>
+                        </FormField>
+                        <input v-else type="hidden" v-model="form.kind" />
                         <FormField :label="t('props.code')" for="p_code" :error="form.errors.code"><Input id="p_code" v-model="form.code" maxlength="20" required /></FormField>
                         <FormField :label="t('props.name')" for="p_name" :error="form.errors.name"><Input id="p_name" v-model="form.name" maxlength="150" required /></FormField>
                         <FormField :label="t('props.address')" for="p_addr" :error="form.errors.address" class="md:col-span-2"><Input id="p_addr" v-model="form.address" /></FormField>

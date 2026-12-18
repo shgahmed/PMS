@@ -18,7 +18,12 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
     Route::middleware('can:construction.projects.view')->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
+        Route::get('schedule', [ScheduleController::class, 'index'])->name('schedule.index');
         Route::get('projects/{project}/schedule', [ScheduleController::class, 'show'])->whereNumber('project')->name('projects.schedule');
+    });
+
+    Route::middleware('can:construction.reports.view')->group(function () {
+        Route::get('reports', [DashboardController::class, 'reportsIndex'])->name('reports.index');
         Route::get('projects/{project}/reports', [DashboardController::class, 'reports'])->whereNumber('project')->name('projects.reports');
     });
 
@@ -61,6 +66,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
         Route::post('projects/{project}/budget/build', [BudgetController::class, 'build'])->whereNumber('project')->name('projects.budget.build');
         Route::post('projects/{project}/budget/manual', [BudgetController::class, 'manual'])->whereNumber('project')->name('projects.budget.manual');
         Route::post('projects/{project}/budget/transfers', [BudgetController::class, 'transfer'])->whereNumber('project')->name('projects.budget.transfer');
+        Route::post('projects/{project}/budget/submit', [BudgetController::class, 'submit'])->whereNumber('project')->name('projects.budget.submit');
     });
 
     Route::middleware('can:construction.budget.view')->group(function () {
@@ -113,6 +119,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
     // Contractors: look
     Route::middleware('can:construction.workorders.view')->group(function () {
         Route::get('workorders', [WorkOrderController::class, 'index'])->name('workorders.index');
+        Route::get('contractors', [WorkOrderController::class, 'ledgers'])->name('contractors.index');
         Route::get('projects/{project}/contractors', [WorkOrderController::class, 'ledger'])->whereNumber('project')->name('projects.contractors');
         Route::get('projects/{project}/workorders/{workOrder}', [WorkOrderController::class, 'show'])->whereNumber(['project', 'workOrder'])->name('projects.workorders.show');
         Route::get('projects/{project}/workorders/{workOrder}/measurements/{measurement}/photo', [WorkOrderController::class, 'photo'])->whereNumber(['project', 'workOrder', 'measurement'])->name('projects.workorders.measurements.photo');
@@ -184,6 +191,8 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
         Route::get('projects/{project}/quality/file/{kind}/{id}', [QualityController::class, 'file'])->whereNumber(['project', 'id'])->whereIn('kind', ['inspection', 'test', 'snag-before', 'snag-after'])->name('projects.quality.file');
 
         Route::post('projects/{project}/quality/inspections', [QualityController::class, 'storeInspection'])->whereNumber('project')->name('projects.quality.inspections.store');
+        Route::put('projects/{project}/quality/inspections/{inspection}', [QualityController::class, 'updateInspection'])->whereNumber(['project', 'inspection'])->name('projects.quality.inspections.update');
+        Route::post('projects/{project}/quality/inspections/{inspection}/cancel', [QualityController::class, 'cancelInspection'])->whereNumber(['project', 'inspection'])->name('projects.quality.inspections.cancel');
         Route::post('projects/{project}/quality/inspections/{inspection}/complete', [QualityController::class, 'completeInspection'])->whereNumber(['project', 'inspection'])->name('projects.quality.inspections.complete');
         Route::post('projects/{project}/quality/inspections/{inspection}/approve', [QualityController::class, 'approveInspection'])->whereNumber(['project', 'inspection'])->name('projects.quality.inspections.approve');
 
@@ -205,6 +214,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
         Route::get('projects/{project}/control', [ControlController::class, 'hub'])->whereNumber('project')->name('projects.control');
 
         Route::post('projects/{project}/control/equipment', [ControlController::class, 'storeEquipment'])->whereNumber('project')->name('projects.control.equipment.store');
+        Route::post('projects/{project}/control/equipment/settle', [ControlController::class, 'settleRent'])->whereNumber('project')->name('projects.control.equipment.settle');
         Route::put('projects/{project}/control/equipment/{equipment}', [ControlController::class, 'updateEquipment'])->whereNumber(['project', 'equipment'])->name('projects.control.equipment.update');
         Route::post('projects/{project}/control/equipment/{equipment}/usage', [ControlController::class, 'storeUsage'])->whereNumber(['project', 'equipment'])->name('projects.control.equipment.usage');
 
@@ -223,7 +233,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('construction')->name('co
         Route::post('projects/{project}/control/cashflow', [ControlController::class, 'storeCashflow'])->whereNumber('project')->name('projects.control.cashflow.store');
     });
 
-    // Handover to Rental (v2.3)
+    // Handover to Rental
     Route::middleware('can:construction.handover.perform')->group(function () {
         Route::get('handover', [HandoverController::class, 'index'])->name('handover.index');
         Route::get('projects/{project}/handover', [HandoverController::class, 'show'])->whereNumber('project')->name('projects.handover');

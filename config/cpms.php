@@ -8,7 +8,7 @@
 |
 |   core         -> always on  (users, roles, buildings master, vendors, expense ...)
 |   rental       -> Module A   (Rental & Property Operations)
-|   construction -> Module B   (Construction Management)  - enable in Phase 4
+|   construction -> Module B   (Construction Management)
 |
 | Turn a module on/off from .env:  MODULE_RENTAL=true  MODULE_CONSTRUCTION=false
 */
@@ -27,9 +27,16 @@ return [
     // the core.expenses.approve permission. Users who can approve are never held back.
     'expense_approval_limit' => (float) env('EXPENSE_APPROVAL_LIMIT', 5000),
 
-    // Purchase orders up to this amount need no approval; bigger ones wait for someone with
-    // core.approvals.decide. Users who can decide are never held back.
+    // Purchase requisitions: multi-level chain. Amounts at or below this skip the chain only when
+    // the requester may already approve at management level (or is owner).
     'po_approval_limit' => (float) env('PO_APPROVAL_LIMIT', 20000),
+
+    // Inventory purchase requisition approval chain (in order).
+    'requisition_approval_levels' => [
+        ['key' => 'department', 'permission' => 'core.requisitions.dept'],
+        ['key' => 'admin', 'permission' => 'core.requisitions.admin'],
+        ['key' => 'management', 'permission' => 'core.requisitions.mgmt'],
+    ],
 
     // Document vault: renewals, fees, and how far ahead staff are warned.
     'documents' => [
@@ -99,6 +106,13 @@ return [
         'otp_max_attempts' => 5,      // wrong guesses before the code is dead
         'otp_resend_seconds' => 60,   // wait between two codes for the same number
         'otp_per_hour' => 5,          // codes per number per hour
+        // Online pay: redirect unpaid bills to a third-party checkout URL (demo by default).
+        // Change PORTAL_PAYMENT_URL in .env when you plug in the real gateway.
+        'payment_enabled' => (bool) env('PORTAL_PAYMENT_ENABLED', true),
+        'payment_url' => env('PORTAL_PAYMENT_URL', 'https://sandbox.sslcommerz.com/EasyCheckOut/testcline'),
+        // When true, a valid signed return from checkout books the rent receipt (demo / sandbox).
+        // Turn off for live gateways that settle only via webhook.
+        'payment_auto_settle' => (bool) env('PORTAL_PAYMENT_AUTO_SETTLE', true),
     ],
 
     // Hours within which a maintenance ticket should be finished, by priority (SLA).
@@ -127,6 +141,8 @@ return [
         'default_tax_percent' => (float) env('CONS_TAX_PERCENT', 0),
         'budget_warn_percent' => (float) env('CONS_BUDGET_WARN_PERCENT', 80),
         'dlp_months' => (int) env('CONS_DLP_MONTHS', 12),
+        // Equipment settle: BDT per litre when the form leaves fuel rate blank.
+        'default_fuel_rate' => (float) env('CONS_FUEL_RATE', 130),
     ],
 
     // Supported UI languages (code => label)

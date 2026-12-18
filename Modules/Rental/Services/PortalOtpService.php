@@ -24,10 +24,14 @@ class PortalOtpService
             return null;
         }
 
-        return Tenant::query()->whereHas('leases')->orderBy('id')->get(['id', 'name', 'phone', 'alt_phone', 'whatsapp'])
-            ->first(fn (Tenant $t) => in_array($normalized, array_filter([
+        // Ambiguous numbers must not log anyone in — uniqueness on phone is enforced on create/update.
+        $matches = Tenant::query()->whereHas('leases')->orderBy('id')->get(['id', 'name', 'phone', 'alt_phone', 'whatsapp'])
+            ->filter(fn (Tenant $t) => in_array($normalized, array_filter([
                 $this->sms->normalizePhone($t->phone), $this->sms->normalizePhone($t->alt_phone), $this->sms->normalizePhone($t->whatsapp),
-            ]), true));
+            ]), true))
+            ->values();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     /**

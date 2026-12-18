@@ -13,12 +13,18 @@ use Modules\Construction\Models\BudgetTransfer;
 use Modules\Construction\Models\Project;
 use Modules\Construction\Services\BoqService;
 use Modules\Construction\Services\BudgetService;
+use Modules\Core\Models\Approval;
 use Modules\Core\Models\ExpenseCategory;
+use Modules\Core\Services\ApprovalService;
 
 /** The budget of a project: built from the BOQ, approved, then watched against the money really spent. */
 class BudgetController extends Controller
 {
-    public function __construct(private readonly BudgetService $budgets, private readonly BoqService $boq) {}
+    public function __construct(
+        private readonly BudgetService $budgets,
+        private readonly BoqService $boq,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     /** All projects: budget, spent and how much is used. */
     public function index(Request $request): Response
@@ -85,9 +91,21 @@ class BudgetController extends Controller
 
     public function approve(Request $request, Project $project): RedirectResponse
     {
-        $this->budgets->approve($this->visible($request, $project), $request->user());
+        $budget = $this->budgets->submitForApproval($this->visible($request, $project), $request->user());
 
-        return back()->with('success', 'Budget approved.');
+        return back()->with('success', $budget->status === 'approved'
+            ? 'Budget approved.'
+            : 'Budget sent for approval.');
+    }
+
+    /** Project team asks for budget approval (same outcome as approve when the actor may decide). */
+    public function submit(Request $request, Project $project): RedirectResponse
+    {
+        $budget = $this->budgets->submitForApproval($this->visible($request, $project), $request->user());
+
+        return back()->with('success', $budget->status === 'approved'
+            ? 'Budget approved.'
+            : 'Budget sent for approval.');
     }
 
     public function reopen(Request $request, Project $project): RedirectResponse
@@ -113,8 +131,18 @@ class BudgetController extends Controller
         $project = $this->visible($request, $project);
         abort_unless($transfer->budget_id === Budget::query()->where('project_id', $project->id)->value('id'), 404);
         $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:250']]);
-
-        $this->budgets->decide($project, $transfer, $data['decision'] === 'approve', $data['note'] ?? null, $request->user());
+        $approve = $data['decision'] === 'approve';
+        $pending = Approval::query()
+            ->where('subject_type', $transfer->getMorphClass())
+            ->where('subject_id', $transfer->getKey())
+            ->where('status', 'pending')
+            ->orderBy('step')
+            ->first();
+        if ($pending) {
+            $this->approvals->decide($pending, $approve, $request->user(), $data['note'] ?? null);
+        } else {
+            $this->budgets->decide($project, $transfer, $approve, $data['note'] ?? null, $request->user());
+        }
 
         return back()->with('success', 'Done.');
     }

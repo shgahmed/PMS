@@ -23,7 +23,7 @@ use Modules\Core\Services\StockService;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Construction sprint 4.4: work order -> measurement -> RA bill -> supplier bill -> payment. */
+/** Work order -> measurement -> RA bill -> supplier bill -> payment. */
 class WorkOrderTest extends TestCase
 {
     use RefreshDatabase;

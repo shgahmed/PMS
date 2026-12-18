@@ -3,13 +3,21 @@
 namespace Modules\Construction\Models;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Construction\Database\Factories\NcrFactory;
 use Modules\Core\Support\Auditable;
 
 class Ncr extends Model
 {
-    use Auditable;
+    /** @use HasFactory<NcrFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): NcrFactory
+    {
+        return NcrFactory::new();
+    }
 
     public const SOURCES = ['inspection', 'material_test', 'manual'];
 

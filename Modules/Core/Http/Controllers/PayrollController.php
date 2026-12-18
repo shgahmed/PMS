@@ -9,9 +9,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Building;
-use Modules\Core\Models\Expense;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Payroll;
 use Modules\Core\Models\PayrollLine;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\PayrollService;
 use Modules\Core\Support\Money;
 
@@ -20,7 +21,16 @@ class PayrollController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly PayrollService $payroll) {}
+    public function __construct(
+        private readonly PayrollService $payroll,
+        private readonly MasterDataService $master,
+    ) {}
+
+    /** @return list<string> */
+    private function payMethods(): array
+    {
+        return array_values(array_diff($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD), ['petty_cash']));
+    }
 
     private function authorizePayroll(Request $request, Payroll $payroll): void
     {
@@ -117,7 +127,7 @@ class PayrollController
                 'net' => $cents('net') / 100,
                 'paid' => $cents('paid_amount') / 100,
             ],
-            'methods' => array_values(array_diff(Expense::METHODS, ['petty_cash'])),
+            'methods' => $this->payMethods(),
             'today' => today()->toDateString(),
         ]);
     }
@@ -185,7 +195,7 @@ class PayrollController
         $this->authorizePayroll($request, $line->payroll);
 
         $data = $request->validate([
-            'method' => ['required', Rule::in(array_diff(Expense::METHODS, ['petty_cash']))],
+            'method' => ['required', Rule::in($this->payMethods())],
             'date' => ['required', 'date', 'before_or_equal:today'],
         ]);
 

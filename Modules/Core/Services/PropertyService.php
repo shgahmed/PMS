@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Models\Building;
 use Modules\Core\Models\Land;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Property;
 use Modules\Core\Models\Store;
@@ -15,6 +16,8 @@ use Modules\Core\Models\Vehicle;
 /** Create / update portfolio properties and their kind-specific detail rows. */
 class PropertyService
 {
+    public function __construct(private readonly MasterDataService $master) {}
+
     /**
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $detail  land / vehicle / building-extra fields
@@ -22,7 +25,7 @@ class PropertyService
     public function create(array $data, array $detail, User $by): Property
     {
         $kind = $data['kind'] ?? 'other';
-        if (! in_array($kind, Property::KINDS, true)) {
+        if (! in_array($kind, $this->master->codes(MasterItem::TYPE_PROPERTY_CATEGORY), true)) {
             throw ValidationException::withMessages(['kind' => 'Unknown property kind.']);
         }
 

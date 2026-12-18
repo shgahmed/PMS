@@ -139,10 +139,12 @@ class BudgetController
         $this->scope($request, $data['building_id']);
         $buildingId = $data['building_id'] === 'head_office' ? null : (int) $data['building_id'];
 
-        $n = $this->budgets->save($buildingId, (int) $data['year'], $data['amounts'], $request->user());
+        $result = $this->budgets->save($buildingId, (int) $data['year'], $data['amounts'], $request->user());
 
         return redirect()->route('core.budget.index', ['building_id' => $data['building_id'], 'year' => $data['year'], 'month' => ''])
-            ->with('success', "Budget saved ($n changes).");
+            ->with('success', $result['pending']
+                ? 'Budget sent for approval.'
+                : "Budget saved ({$result['touched']} changes).");
     }
 
     public function copy(Request $request): RedirectResponse

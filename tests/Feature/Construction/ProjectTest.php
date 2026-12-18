@@ -15,7 +15,7 @@ use Modules\Core\Models\Organization;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Construction sprint 4.1: the project, its schedule (phases and tasks) and its permits. */
+/** Project, schedule (phases and tasks) and permits. */
 class ProjectTest extends TestCase
 {
     use RefreshDatabase;

@@ -26,7 +26,7 @@ class PaymentService
      *
      * @param  array{amount: numeric-string|float|int, date: string, method: string, ref_no?: ?string, note?: ?string, bill_id?: ?int, lease_ids?: list<int>}  $data
      */
-    public function receive(Tenant $tenant, int $buildingId, array $data, User $user): Payment
+    public function receive(Tenant $tenant, int $buildingId, array $data, ?User $user = null): Payment
     {
         $cents = Money::cents($data['amount']);
         if ($cents <= 0) {
@@ -43,12 +43,15 @@ class PaymentService
                 'method' => $data['method'],
                 'ref_no' => $data['ref_no'] ?? null,
                 'note' => $data['note'] ?? null,
-                'collected_by' => $user->id,
+                'collected_by' => $user?->id,
                 'status' => 'received',
             ]);
 
             // a cheque goes into the register so that someone follows it to the bank (and takes the receipt back if it bounces)
             if ($data['method'] === 'cheque') {
+                if (! $user) {
+                    throw ValidationException::withMessages(['method' => 'A staff user must receive a cheque payment.']);
+                }
                 app(ChequeService::class)->create([
                     'direction' => 'received', 'cheque_no' => $data['ref_no'] ?? null, 'party_name' => $tenant->name, 'amount' => Money::fmt($cents),
                     'cheque_date' => $data['date'], 'building_id' => $buildingId, 'note' => 'Receipt '.$payment->receipt_no,

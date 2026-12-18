@@ -6,6 +6,7 @@ export function usePermission() {
 
     const can = (permission: string): boolean => page.props.auth.permissions?.includes(permission) ?? false;
     const hasModule = (module: string): boolean => page.props.modules?.includes(module) ?? false;
+    const isApprovalPerson = (): boolean => !!page.props.auth.approvalPerson;
 
-    return { can, hasModule };
+    return { can, hasModule, isApprovalPerson };
 }

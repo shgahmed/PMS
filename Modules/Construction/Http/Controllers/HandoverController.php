@@ -11,12 +11,16 @@ use Inertia\Response;
 use Modules\Construction\Models\HandoverLog;
 use Modules\Construction\Models\Project;
 use Modules\Construction\Services\HandoverService;
-use Modules\Rental\Models\Asset;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 
-/** Phase 5 v2.3: handover wizard + ROI. */
+/** Handover wizard: readiness checks, Rental activation, ROI after handover. */
 class HandoverController extends Controller
 {
-    public function __construct(private readonly HandoverService $handover) {}
+    public function __construct(
+        private readonly HandoverService $handover,
+        private readonly MasterDataService $master,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -86,7 +90,7 @@ class HandoverController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'assets' => ['nullable', 'array', 'max:50'],
             'assets.*.name' => ['required_with:assets', 'string', 'max:150'],
-            'assets.*.category' => ['required_with:assets', Rule::in(Asset::CATEGORIES)],
+            'assets.*.category' => ['required_with:assets', Rule::in($this->master->codes(MasterItem::TYPE_ASSET_CATEGORY))],
             'assets.*.warranty_until' => ['nullable', 'date'],
             'assets.*.vendor_id' => ['nullable', 'integer', 'exists:core_vendors,id'],
             'assets.*.location' => ['nullable', 'string', 'max:120'],

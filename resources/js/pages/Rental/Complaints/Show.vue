@@ -163,6 +163,7 @@ const comment = () => commentForm.post(route('rental.complaints.comment', c.valu
                         <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.category') }}</span><span>{{ t(`enums.complaint_category.${c.category}`) }}</span></div>
                         <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.tenant') }}</span><span>{{ c.tenant ? `${c.tenant.name} (${c.tenant.phone})` : '—' }}</span></div>
                         <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.assignee') }}</span><span>{{ c.assignee ?? '—' }}</span></div>
+                        <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.vendor') }}</span><span>{{ c.vendor?.name ?? '—' }}</span></div>
                         <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.reported') }}</span><span>{{ c.reporter }} · {{ c.created_at }}</span></div>
                         <div class="flex justify-between border-b py-1"><span class="text-muted-foreground">{{ t('complaints.due') }}</span><span :class="{ 'font-medium text-red-600': c.overdue }">{{ c.due_at ?? '—' }}<template v-if="c.overdue"> ({{ t('complaints.overdue') }})</template></span></div>
                         <p v-if="c.description" class="md:col-span-2">{{ c.description }}</p>

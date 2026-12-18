@@ -3,17 +3,25 @@
 namespace Modules\Construction\Models;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Construction\Database\Factories\InspectionFactory;
 use Modules\Core\Support\Auditable;
 
 class Inspection extends Model
 {
-    use Auditable;
+    /** @use HasFactory<InspectionFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): InspectionFactory
+    {
+        return InspectionFactory::new();
+    }
 
     public const TYPES = ['pre_pour', 'rebar', 'shuttering', 'waterproofing', 'plaster', 'mep', 'other'];
 
-    public const RESULTS = ['pending', 'pass', 'fail', 'rework'];
+    public const RESULTS = ['pending', 'pass', 'fail', 'rework', 'cancelled'];
 
     public const PHOTO_MIMES = 'jpg,jpeg,png,webp';
 

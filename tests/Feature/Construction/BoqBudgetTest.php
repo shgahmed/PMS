@@ -19,7 +19,7 @@ use Modules\Core\Models\ExpenseCategory;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Construction sprint 4.2: the BOQ (with revisions and CSV import) and the budget built from it. */
+/** BOQ (with revisions and CSV import) and the budget built from it. */
 class BoqBudgetTest extends TestCase
 {
     use RefreshDatabase;

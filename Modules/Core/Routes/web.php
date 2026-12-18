@@ -11,7 +11,6 @@ use Modules\Core\Http\Controllers\ChequeController;
 use Modules\Core\Http\Controllers\PurchaseOrderController;
 use Modules\Core\Http\Controllers\RecurringExpenseController;
 use Modules\Core\Http\Controllers\AttendanceController;
-use Modules\Core\Http\Controllers\ComingSoonController;
 use Modules\Core\Http\Controllers\ExpenseCategoryController;
 use Modules\Core\Http\Controllers\ExpenseController;
 use Modules\Core\Http\Controllers\ItemController;
@@ -29,6 +28,8 @@ use Modules\Core\Http\Controllers\LedgerController;
 use Modules\Core\Http\Controllers\LedgerPeriodController;
 use Modules\Core\Http\Controllers\LedgerStatementController;
 use Modules\Core\Http\Controllers\LocaleController;
+use Modules\Core\Http\Controllers\MasterDataController;
+use Modules\Core\Http\Controllers\OrganizationController;
 use Modules\Core\Http\Controllers\MyAttendanceController;
 use Modules\Core\Http\Controllers\PayrollController;
 use Modules\Core\Http\Controllers\PettyCashController;
@@ -75,6 +76,8 @@ Route::middleware('web')->group(function () {
             Route::put('users/{user}/details', [UserController::class, 'updateDetails'])->middleware('can:core.users.manage')->name('users.details');
             Route::get('users/{user}/permissions', [UserController::class, 'permissions'])->middleware('can:core.users.manage')->name('users.permissions');
             Route::put('users/{user}/permissions', [UserController::class, 'updatePermissions'])->middleware('can:core.users.manage')->name('users.permissions.update');
+            // Any logged-in staff may load avatars (menu bar + lists).
+            Route::get('users/{user}/avatar', [UserController::class, 'avatar'])->name('users.avatar')->whereNumber('user');
 
             // Role-wise permissions
             Route::middleware('can:core.roles.manage')->prefix('roles')->name('roles.')->group(function () {
@@ -85,12 +88,26 @@ Route::middleware('web')->group(function () {
                 Route::delete('{role}', [RoleController::class, 'destroy'])->name('destroy');
             });
 
-            // Organization / system settings (real screen in a later sprint).
-            // NB: "/settings/*" belongs to the starter kit's personal profile settings.
-            Route::get('organization', ComingSoonController::class)
-                ->defaults('module', 'core')->defaults('page', 'organization')->defaults('phase', 1)
-                ->middleware('can:core.settings.manage')
-                ->name('organization.index');
+            // Organization profile + Approval Matrix (searchable operations, e-signatures).
+            Route::prefix('organization')->name('organization.')->group(function () {
+                Route::middleware('can:core.settings.manage')->group(function () {
+                    Route::get('/', [OrganizationController::class, 'index'])->name('index');
+                    Route::put('/', [OrganizationController::class, 'update'])->name('update');
+                });
+                Route::get('signatures/{user}', [OrganizationController::class, 'signature'])->name('signature')->whereNumber('user');
+            });
+
+            // Master data: dropdown lists used across forms (property / document category, income source, …).
+            Route::middleware('can:core.settings.manage')->prefix('master-data')->name('master-data.')->group(function () {
+                Route::get('/', [MasterDataController::class, 'index'])->name('index');
+                Route::post('/', [MasterDataController::class, 'store'])->name('store');
+                Route::put('{item}', [MasterDataController::class, 'update'])->name('update')->whereNumber('item');
+                Route::delete('{item}', [MasterDataController::class, 'destroy'])->name('destroy')->whereNumber('item');
+                Route::post('expenses', [MasterDataController::class, 'storeExpense'])->name('expenses.store');
+                Route::put('expenses/{category}', [MasterDataController::class, 'updateExpense'])->name('expenses.update')->whereNumber('category');
+                Route::post('charges', [MasterDataController::class, 'storeCharge'])->name('charges.store');
+                Route::put('charges/{chargeType}', [MasterDataController::class, 'updateCharge'])->name('charges.update')->whereNumber('chargeType');
+            });
         });
 
         // ---- Expenses, vendors, petty cash --------------------------------
@@ -235,18 +252,18 @@ Route::middleware('web')->group(function () {
                 Route::post('{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel')->whereNumber('po');
                 Route::delete('{po}', [PurchaseOrderController::class, 'destroy'])->name('destroy')->whereNumber('po');
             });
-            Route::middleware('can:core.inventory.manage')->group(function () {
-                Route::post('{po}/receive', [PurchaseOrderController::class, 'receive'])->name('receive')->whereNumber('po');
-                Route::post('{po}/close', [PurchaseOrderController::class, 'close'])->name('close')->whereNumber('po');
-            });
+            // receive / close check inventory.receive (or manage) inside the controller
+            Route::post('{po}/receive', [PurchaseOrderController::class, 'receive'])->name('receive')->whereNumber('po');
+            Route::post('{po}/close', [PurchaseOrderController::class, 'close'])->name('close')->whereNumber('po');
             // index / show check "inventory OR purchasing OR approvals" inside the controller
             Route::get('/', [PurchaseOrderController::class, 'index'])->name('index');
             Route::get('{po}', [PurchaseOrderController::class, 'show'])->name('show')->whereNumber('po');
         });
 
-        Route::prefix('approvals')->name('core.approvals.')->middleware('can:core.approvals.decide')->group(function () {
+        Route::prefix('approvals')->name('core.approvals.')->group(function () {
             Route::get('/', [ApprovalController::class, 'index'])->name('index');
             Route::post('{approval}/decide', [ApprovalController::class, 'decide'])->name('decide')->whereNumber('approval');
+            Route::post('{approval}/unapprove', [ApprovalController::class, 'unapprove'])->name('unapprove')->whereNumber('approval');
         });
 
         Route::prefix('petty-cash')->name('core.pettycash.')->group(function () {
@@ -263,24 +280,31 @@ Route::middleware('web')->group(function () {
         });
 
         // ---- Inventory ------------------------------------------------------
-        Route::prefix('inventory')->name('core.inventory.')->middleware('can:core.inventory.manage')->group(function () {
+        // Stock / master data need manage; receive / issue / count are separate permissions
+        // (inventory.manage still grants those specialised actions).
+        Route::prefix('inventory')->name('core.inventory.')->group(function () {
+            // Landing: manage sees stock; others are redirected to their first allowed screen.
             Route::get('/', [StockController::class, 'index'])->name('index');
 
-            Route::get('items', [ItemController::class, 'index'])->name('items.index');
-            Route::post('items', [ItemController::class, 'store'])->name('items.store');
-            Route::get('items/{item}/card', [StockController::class, 'card'])->name('items.card');
-            Route::put('items/{item}', [ItemController::class, 'update'])->name('items.update');
-            Route::delete('items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
+            Route::middleware('can:core.inventory.manage')->group(function () {
+                Route::get('items', [ItemController::class, 'index'])->name('items.index');
+                Route::post('items', [ItemController::class, 'store'])->name('items.store');
+                Route::get('items/{item}/card', [StockController::class, 'card'])->name('items.card');
+                Route::put('items/{item}', [ItemController::class, 'update'])->name('items.update');
+                Route::delete('items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
 
-            Route::get('stores', [StoreController::class, 'index'])->name('stores.index');
-            Route::post('stores', [StoreController::class, 'store'])->name('stores.store');
-            Route::put('stores/{store}', [StoreController::class, 'update'])->name('stores.update');
+                Route::get('stores', [StoreController::class, 'index'])->name('stores.index');
+                Route::post('stores', [StoreController::class, 'store'])->name('stores.store');
+                Route::put('stores/{store}', [StoreController::class, 'update'])->name('stores.update');
 
-            Route::get('documents', [StockDocController::class, 'index'])->name('documents.index');
+                Route::get('documents', [StockDocController::class, 'index'])->name('documents.index');
+            });
+
+            Route::get('receive', [StockDocController::class, 'receiveIndex'])->name('receive.index');
+            Route::get('issue', [StockDocController::class, 'issueIndex'])->name('issue.index');
             Route::get('documents/new/{type}', [StockDocController::class, 'create'])->name('documents.create');
             Route::post('documents/new/{type}', [StockDocController::class, 'store'])->name('documents.store');
             Route::get('documents/{doc}', [StockDocController::class, 'show'])->name('documents.show');
-
             Route::get('count', [StockCountController::class, 'create'])->name('count.create');
             Route::post('count', [StockCountController::class, 'store'])->name('count.store');
         });

@@ -15,16 +15,16 @@ class ManifestController
 
         $manifest = [
             'id' => url('/'),
-            'name' => config('app.name', 'PMS'),
-            'short_name' => config('app.name', 'PMS'),
-            'description' => 'Central property management: rent, expenses, daily checklist, staff and more.',
+            'name' => 'PMS - Elegant Properties',
+            'short_name' => 'PMS',
+            'description' => 'Elegant Properties — project & property management: rent, expenses, daily checklist, staff and more.',
             'lang' => app()->getLocale(),
             'start_url' => url('/dashboard'),
             'scope' => url('/'),
             'display' => 'standalone',
             'orientation' => 'portrait-primary',
-            'background_color' => '#0f172a',
-            'theme_color' => '#0f172a',
+            'background_color' => '#14060c',
+            'theme_color' => '#9b1c2e',
             'icons' => [$icon('icon-192.png', '192x192'), $icon('icon-512.png', '512x512')],
             'shortcuts' => [
                 ['name' => 'My attendance', 'url' => url('/my-attendance'), 'icons' => [$icon('icon-192.png', '192x192', 'any')]],

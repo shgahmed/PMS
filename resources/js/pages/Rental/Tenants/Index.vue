@@ -106,7 +106,7 @@ const remove = (id: number) => {
                         <tbody>
                             <tr v-for="r in tenants.data" :key="r.id" class="border-b last:border-0 hover:bg-muted/30">
                                 <td class="px-4 py-2 font-medium">
-                                    {{ r.name }}
+                                    <Link :href="route('rental.tenants.show', r.id)" class="hover:underline">{{ r.name }}</Link>
                                     <span v-if="r.business_name" class="block text-xs font-normal text-muted-foreground">{{ r.business_name }}</span>
                                     <span v-if="r.blacklisted" class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">{{ t('tenants.blacklisted') }}</span>
                                     <span v-if="r.sms_opt_out" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800" :title="t('tenants.sms_opt_out')">{{ t('tenants.no_sms') }}</span>

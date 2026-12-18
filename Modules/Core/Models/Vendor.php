@@ -3,15 +3,21 @@
 namespace Modules\Core\Models;
 
 use Modules\Core\Support\Auditable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Core\Database\Factories\VendorFactory;
 
 class Vendor extends Model
 {
-    use Auditable;
+    /** @use HasFactory<VendorFactory> */
+    use Auditable, HasFactory, SoftDeletes;
 
-    use SoftDeletes;
+    protected static function newFactory(): VendorFactory
+    {
+        return VendorFactory::new();
+    }
 
     public const TYPES = ['supplier', 'contractor', 'service', 'amc', 'consultant', 'broker', 'lawyer', 'other'];
 

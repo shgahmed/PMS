@@ -9,7 +9,9 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\Floor;
 use Modules\Rental\Models\Unit;
@@ -18,11 +20,7 @@ class BuildingController
 {
     use ScopesBuildings;
 
-    private const TYPES = ['residential', 'commercial', 'mixed'];
-
-    private const OWNERSHIP = ['own', 'partnership', 'managed'];
-
-    private const LIFECYCLE = ['under_construction', 'operational', 'archived'];
+    public function __construct(private readonly MasterDataService $master) {}
 
     public function index(Request $request): Response
     {
@@ -187,9 +185,9 @@ class BuildingController
     private function options(): array
     {
         return [
-            'types' => self::TYPES,
-            'ownership' => self::OWNERSHIP,
-            'lifecycle' => self::LIFECYCLE,
+            'types' => $this->master->codes(MasterItem::TYPE_BUILDING_TYPE),
+            'ownership' => $this->master->codes(MasterItem::TYPE_PROPERTY_OWNERSHIP),
+            'lifecycle' => $this->master->codes(MasterItem::TYPE_PROPERTY_LIFECYCLE),
         ];
     }
 
@@ -203,11 +201,11 @@ class BuildingController
             'name' => ['required', 'string', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
             'area' => ['nullable', 'string', 'max:100'],
-            'type' => ['required', Rule::in(self::TYPES)],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_BUILDING_TYPE))],
             // only used to pre-create floors on create
             'floors_count' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'ownership_type' => ['required', Rule::in(self::OWNERSHIP)],
-            'lifecycle_status' => ['required', Rule::in(self::LIFECYCLE)],
+            'ownership_type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_PROPERTY_OWNERSHIP))],
+            'lifecycle_status' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_PROPERTY_LIFECYCLE))],
             'notes' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['required', 'boolean'],
         ]);

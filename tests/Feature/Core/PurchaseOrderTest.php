@@ -126,7 +126,7 @@ class PurchaseOrderTest extends TestCase
     {
         $po = $this->draft();
 
-        $this->assertMatchesRegularExpression('/^PO-\d{4}-00001$/', $po->po_no);
+        $this->assertMatchesRegularExpression('/^PR-\d{4}-00001$/', $po->po_no);
         $this->assertSame('draft', $po->status);
         $this->assertEquals(7000, $po->total);
         $this->assertCount(2, $po->lines);
@@ -151,9 +151,15 @@ class PurchaseOrderTest extends TestCase
 
         $this->bulb->update(['is_active' => false]);
         $this->actingAs($this->manager)->post('/purchasing', $this->data())->assertSessionHasErrors('lines.0.item_id');
+    }
 
-        $this->vendor->update(['is_active' => false]);
-        $this->actingAs($this->manager)->post('/purchasing', $this->data(['lines' => [['item_id' => $this->pipe->id, 'qty' => 1, 'unit_cost' => 5]]]))->assertSessionHasErrors('vendor_id');
+    public function test_a_requisition_can_be_saved_without_a_vendor(): void
+    {
+        $payload = $this->data();
+        unset($payload['vendor_id']);
+
+        $this->actingAs($this->manager)->post('/purchasing', $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertNull(PurchaseOrder::firstOrFail()->vendor_id);
     }
 
     public function test_only_drafts_and_rejected_orders_can_be_edited(): void
@@ -197,16 +203,21 @@ class PurchaseOrderTest extends TestCase
         $this->assertSame('pending', $po->status);
         $approval = Approval::firstOrFail();
         $this->assertSame('pending', $approval->status);
+        $this->assertSame('purchase_requisition', $approval->type);
+        // Manager already covers Department, so the chain waits at Admin.
+        $this->assertSame('admin', $approval->level);
         $this->assertEquals(50000, $approval->amount);
         $this->assertSame($this->b1->id, $approval->building_id);
 
-        $this->actingAs($this->manager)->post("/approvals/{$approval->id}/decide", ['approve' => true])->assertForbidden();
+        $this->actingAs($this->manager)->post("/approvals/{$approval->id}/decide", ['approve' => true])->assertSessionHasErrors('status');
         $this->assertSame('pending', $po->fresh()->status);
 
         $this->actingAs($this->accountant)->post("/approvals/{$approval->id}/decide", ['approve' => true, 'note' => 'ok'])->assertSessionHasNoErrors();
         $this->assertSame('approved', $po->fresh()->status);
         $this->assertSame($this->accountant->id, $approval->fresh()->decided_by);
         $this->assertFalse($approval->fresh()->auto);
+        // Accountant covers Admin + Management in one decision.
+        $this->assertTrue(Approval::where('level', 'management')->where('status', 'approved')->exists());
     }
 
     public function test_a_person_who_may_approve_is_never_held_back(): void
@@ -250,7 +261,7 @@ class PurchaseOrderTest extends TestCase
         $po = $this->big();
 
         // a request filed by the accountant that is still waiting (e.g. filed before she got the right)
-        $mine = Approval::create(['type' => 'purchase_order', 'subject_type' => $po->getMorphClass(), 'subject_id' => $po->id, 'title' => 'x', 'amount' => 1, 'building_id' => $this->b1->id, 'requested_by' => $this->accountant->id, 'status' => 'pending']);
+        $mine = Approval::create(['type' => 'purchase_requisition', 'level' => 'admin', 'step' => 2, 'subject_type' => $po->getMorphClass(), 'subject_id' => $po->id, 'title' => 'x', 'amount' => 1, 'building_id' => $this->b1->id, 'requested_by' => $this->accountant->id, 'status' => 'pending']);
         try {
             $svc->decide($mine, true, $this->accountant);
             $this->fail('self approval');
@@ -258,7 +269,7 @@ class PurchaseOrderTest extends TestCase
             $this->assertArrayHasKey('status', $e->errors());
         }
 
-        $ownerOwn = Approval::create(['type' => 'purchase_order', 'subject_type' => $po->getMorphClass(), 'subject_id' => $po->id, 'title' => 'y', 'amount' => 1, 'building_id' => $this->b1->id, 'requested_by' => $this->owner->id, 'status' => 'pending']);
+        $ownerOwn = Approval::create(['type' => 'purchase_requisition', 'level' => 'management', 'step' => 3, 'subject_type' => $po->getMorphClass(), 'subject_id' => $po->id, 'title' => 'y', 'amount' => 1, 'building_id' => $this->b1->id, 'requested_by' => $this->owner->id, 'status' => 'pending']);
         $this->assertSame('approved', $svc->decide($ownerOwn, true, $this->owner)->status);
     }
 
@@ -289,7 +300,8 @@ class PurchaseOrderTest extends TestCase
         $this->assertStringContainsString('/purchasing/', $pending[0]['href']);
 
         $this->assertSame([], $this->actingAs($this->otherAccountant)->get('/approvals')->viewData('page')['props']['approvals']['data']);
-        $this->actingAs($this->manager)->get('/approvals')->assertForbidden();
+        // Building managers (dept approvers) can open the inbox; they only decide their own level.
+        $this->actingAs($this->manager)->get('/approvals')->assertOk();
 
         app(ApprovalService::class)->decide(Approval::where('status', 'pending')->firstOrFail(), true, $this->accountant);
         $done = $this->actingAs($this->accountant)->get('/approvals?view=done')->viewData('page')['props']['approvals']['data'];

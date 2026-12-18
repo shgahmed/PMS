@@ -199,6 +199,10 @@ class PayrollService
 
             $staff = Staff::withTrashed()->findOrFail($line->staff_id);
 
+            if ($line->expense_id) {
+                throw ValidationException::withMessages(['status' => 'This line already has a payment expense waiting for approval.']);
+            }
+
             $expense = $this->expenses->create([
                 'building_id' => $payroll->building_id,
                 'category_id' => $this->category()->id,
@@ -208,11 +212,20 @@ class PayrollService
                 'payment_method' => $data['method'],
             ], $by);
 
-            $line->update(['paid_amount' => $line->net, 'paid_on' => $data['date'], 'paid_method' => $data['method'], 'expense_id' => $expense->id]);
+            // Mark paid only when the expense is on the books; ExpenseService::approve syncs pending lines.
+            $paid = $expense->status === 'approved';
+            $line->update([
+                'paid_amount' => $paid ? $line->net : 0,
+                'paid_on' => $paid ? $data['date'] : null,
+                'paid_method' => $data['method'],
+                'expense_id' => $expense->id,
+            ]);
 
-            $unpaid = $payroll->lines()->where('net', '>', 0)->where('paid_amount', '<=', 0)->exists();
-            if (! $unpaid) {
-                $payroll->update(['status' => 'paid']);
+            if ($paid) {
+                $unpaid = $payroll->lines()->where('net', '>', 0)->where('paid_amount', '<=', 0)->exists();
+                if (! $unpaid) {
+                    $payroll->update(['status' => 'paid']);
+                }
             }
 
             return $line;

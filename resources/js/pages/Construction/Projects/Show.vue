@@ -168,7 +168,7 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                     <Button v-if="can('construction.quality.manage')" as-child variant="outline"><Link :href="route('construction.projects.quality', project.id)">{{ t('qc.title') }}</Link></Button>
                     <Button v-if="can('construction.planning.manage')" as-child variant="outline"><Link :href="route('construction.projects.control', project.id)">{{ t('ctl.title') }}</Link></Button>
                     <Button v-if="can('construction.handover.perform') && (project.status === 'completed' || project.status === 'handed_over')" as-child variant="outline"><Link :href="route('construction.projects.handover', project.id)">{{ t('ho.title') }}</Link></Button>
-                    <Button v-if="can('construction.projects.view')" as-child variant="outline"><Link :href="route('construction.projects.reports', project.id)">{{ t('cdash.reports') }}</Link></Button>
+                    <Button v-if="can('construction.reports.view')" as-child variant="outline"><Link :href="route('construction.projects.reports', project.id)">{{ t('cdash.reports') }}</Link></Button>
                     <Button v-if="canManage" as-child variant="outline"><Link :href="route('construction.projects.edit', project.id)">{{ t('common.edit') }}</Link></Button>
                 </div>
             </div>

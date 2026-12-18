@@ -1,22 +1,29 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-defineProps<{ active: 'stock' | 'documents' | 'items' | 'stores' | 'count' | 'purchasing' }>();
+defineProps<{ active: 'stock' | 'purchasing' | 'receive' | 'issue' | 'count' | 'documents' }>();
 
 const { t } = useI18n();
-const tabs = [
-    { key: 'stock', route: 'core.inventory.index', label: 'inventory.stock' },
-    { key: 'purchasing', route: 'core.purchasing.index', label: 'inventory.purchasing' },
-    { key: 'documents', route: 'core.inventory.documents.index', label: 'inventory.documents' },
-    { key: 'items', route: 'core.inventory.items.index', label: 'inventory.items' },
-    { key: 'stores', route: 'core.inventory.stores.index', label: 'inventory.stores' },
-    { key: 'count', route: 'core.inventory.count.create', label: 'inventory.count' },
-] as const;
+const { can } = usePermission();
+
+const manage = computed(() => can('core.inventory.manage'));
+
+const tabs = computed(() =>
+    [
+        { key: 'stock' as const, route: 'core.inventory.index', label: 'inventory.stock', show: manage.value },
+        { key: 'purchasing' as const, route: 'core.purchasing.index', label: 'inventory.requisition', show: can('core.purchasing.manage') || manage.value || can('core.inventory.receive') },
+        { key: 'receive' as const, route: 'core.inventory.receive.index', label: 'inventory.receive', show: can('core.inventory.receive') || manage.value },
+        { key: 'issue' as const, route: 'core.inventory.issue.index', label: 'inventory.issue', show: can('core.inventory.issue') || manage.value },
+        { key: 'count' as const, route: 'core.inventory.count.create', label: 'inventory.count', show: can('core.inventory.count') || manage.value },
+    ].filter((tab) => tab.show),
+);
 </script>
 
 <template>
-    <nav class="flex flex-wrap gap-1 border-b">
+    <nav v-if="tabs.length" class="flex flex-wrap gap-1 border-b">
         <Link
             v-for="tab in tabs"
             :key="tab.key"

@@ -21,6 +21,7 @@
         "edit": "Edit",
         "add": "Add",
         "view": "View",
+        "close": "Close",
         "delete": "Delete",
         "back": "Back",
         "notes": "Notes",
@@ -31,12 +32,12 @@
         "all_statuses": "All statuses",
         "all_types": "All types",
         "print": "Print",
-        "open": "Open"
+        "open": "Open",
+        "clear": "Clear"
     },
     "nav": {
         "dashboard": "Dashboard",
         "groups": {
-            "property": "Property",
             "billing": "Rent & Billing",
             "daily": "Daily Work",
             "finance": "Finance",
@@ -55,6 +56,7 @@
             "payments": "Payments",
             "due": "Dues",
             "checklist": "Daily Checklist",
+            "checklist_templates": "Task templates",
             "complaints": "Complaints",
             "meters": "Meter Readings",
             "income": "Other Income",
@@ -88,25 +90,28 @@
             "docs_government": "Govt & licences",
             "docs_amc": "AMC & certificates",
             "docs_agreements": "Agreements",
-            "properties": "All properties",
-            "props_land": "Land",
-            "props_vehicle": "Vehicles"
+            "properties": "Properties"
         },
         "construction": {
             "projects": "Projects",
+            "schedule": "Schedule / Gantt",
             "boq": "BOQ",
             "budget": "Budget",
             "materials": "Materials",
             "workorders": "Work Orders",
+            "contractors": "Contractor ledgers",
             "labour": "Labour",
             "site-reports": "Site Reports",
             "quality": "Quality",
             "dashboard": "Dashboard",
             "control": "Control",
+            "reports": "Reports",
             "handover": "Handover"
         },
         "admin": {
             "users": "Users & Roles",
+            "master_data": "Master Data",
+            "approvals": "Approvals",
             "organization": "Organization",
             "audit": "Audit trail"
         },
@@ -206,12 +211,6 @@
         "approvals": "Waiting for your approval",
         "documents": "Documents to renew"
     },
-    "coming_soon": {
-        "title": "Coming soon",
-        "body": "This screen is planned for Phase {phase}. The menu, permissions and routes are already in place.",
-        "phase_0": "Foundation (Phase 0)",
-        "back": "Back to dashboard"
-    },
     "users": {
         "title": "Users & Roles",
         "add": "Add user",
@@ -225,6 +224,9 @@
         "new_password": "New password (leave empty to keep)",
         "last_login": "Last login",
         "never": "never",
+        "avatar": "Profile picture",
+        "avatar_hint": "JPG, PNG or WebP, max 2 MB. Shown in the top menu bar.",
+        "remove_avatar": "Remove picture",
         "roles_hint": "A role decides what the person can see and do. Change what each role may do in",
         "buildings_hint": "Owner and General Manager see every building; for everybody else pick the buildings."
     },
@@ -324,6 +326,10 @@
     "tenants": {
         "add": "Add tenant",
         "search": "Search name, phone or NID...",
+        "hub_due": "Amount due",
+        "hub_bills": "Open bills",
+        "hub_complaints": "Open complaints",
+        "hub_docs": "Pending docs",
         "type": "Type",
         "nid": "NID",
         "passport": "Passport no.",
@@ -654,7 +660,25 @@
             "closed": "Closed"
         },
         "approval_type": {
-            "purchase_order": "Purchase order"
+            "purchase_order": "Purchase requisition",
+            "purchase_requisition": "Purchase requisition",
+            "expense": "Expense",
+            "petty_cash": "Petty cash",
+            "requisition": "Material requisition",
+            "budget": "Construction budget",
+            "budget_transfer": "Budget transfer",
+            "core_budget": "Operating budget"
+        },
+        "approval_level": {
+            "department": "Department",
+            "admin": "Admin",
+            "management": "Management",
+            "person_1": "Approval Person 1",
+            "person_2": "Approval Person 2",
+            "person_3": "Approval Person 3",
+            "person_4": "Approval Person 4",
+            "person_5": "Approval Person 5",
+            "person_6": "Approval Person 6"
         },
         "settlement_kind": {
             "damage": "Damage",
@@ -747,6 +771,8 @@
         "late_fee_type": "Late fee",
         "late_fee_none": "No late fee",
         "late_fee_value": "Late fee value",
+        "doc_url": "Agreement document URL",
+        "correct_terms": "Correct terms",
         "advance_amount": "Advance amount",
         "advance_rule": "Advance handling",
         "advance_received": "Advance received now",
@@ -985,6 +1011,7 @@
         "category": "Category",
         "priority": "Priority",
         "assignee": "Assigned to",
+        "vendor": "Contractor / vendor",
         "assign_later": "Assign later",
         "due": "Fix by",
         "where": "Flat / place",
@@ -1085,6 +1112,7 @@
         "documents": "Documents",
         "items": "Items",
         "stores": "Stores",
+        "master_data": "Master Data",
         "count": "Stock count",
         "stock_value": "Stock value",
         "items_in_stock": "Items in stock",
@@ -1094,6 +1122,11 @@
         "all_stores": "All stores",
         "all_categories": "All categories",
         "only_low": "Only low stock",
+        "flow_stock": "Stock on hand",
+        "flow_receipt": "Receive by date",
+        "flow_issue": "Issue by date",
+        "from_date": "From date",
+        "to_date": "To date",
         "item": "Item",
         "store": "Store",
         "on_hand": "On hand",
@@ -1140,7 +1173,17 @@
         "difference": "Difference",
         "post_count": "Post count",
         "n_differences": "{n} difference(s)",
-        "purchasing": "Purchase orders"
+        "purchasing": "Purchase orders",
+        "requisition": "Purchase requisition",
+        "receive": "Material receive",
+        "issue": "Material issue",
+        "ready_to_receive": "Ready to receive",
+        "recent_receipts": "Recent receipts",
+        "remaining_items": "Pending lines",
+        "remaining_qty": "Qty to receive",
+        "new_receipt": "General receipt",
+        "new_issue": "New issue",
+        "po_ref": "Purchase order"
     },
     "staff": {
         "people": "Staff",
@@ -1316,13 +1359,13 @@
         }
     },
     "po": {
-        "title": "Purchase orders",
-        "add": "New purchase order",
-        "search": "Search PO number...",
+        "title": "Purchase requisitions",
+        "add": "New purchase requisition",
+        "search": "Search requisition number...",
         "open": "Open (not finished)",
-        "number": "PO no.",
+        "number": "PR no.",
         "deliver_to": "Deliver to store",
-        "order_date": "Order date",
+        "order_date": "Requisition date",
         "expected": "Expected on",
         "terms": "Terms (payment, delivery)",
         "total": "Total",
@@ -1331,16 +1374,18 @@
         "line_total": "Amount",
         "save_draft": "Save as draft",
         "send": "Send for approval",
-        "receive": "Receive goods",
-        "close": "Close order",
-        "cancel": "Cancel order",
+        "receive": "Receive materials",
+        "close": "Close requisition",
+        "cancel": "Cancel requisition",
         "created_by": "Prepared by",
-        "confirm_close": "Close this order? The remaining quantity will not be expected any more.",
-        "confirm_cancel": "Cancel this order?",
+        "confirm_close": "Close this requisition? The remaining quantity will not be expected any more.",
+        "confirm_cancel": "Cancel this requisition?",
         "waiting": "Waiting for approval (sent by {name}).",
+        "waiting_level": "Waiting for {level} approval (sent by {name}).",
+        "approval_chain": "Approval chain",
         "auto_approved": "Approved automatically (within the limit or sent by an approver).",
         "approved_by": "Approved by {name} on {at}.",
-        "rejected_by": "Rejected by {name} on {at}. Fix the order and send it again.",
+        "rejected_by": "Rejected by {name} on {at}. Fix the requisition and send it again.",
         "received": "Received",
         "remaining": "To come",
         "received_on": "Received on",
@@ -1351,7 +1396,7 @@
     },
     "approvals": {
         "title": "Approvals",
-        "hint": "Requests waiting for a yes or no.",
+        "hint": "Requests waiting for a yes or no — purchase requisitions, expenses, and more.",
         "waiting": "Waiting",
         "decided": "Decided",
         "request": "Request",
@@ -1360,10 +1405,84 @@
         "own": "Your own request",
         "approve": "Approve",
         "reject": "Reject",
+        "unapprove": "Unapprove",
+        "unapprove_confirm": "Unapprove this step and move the chain one step back?",
+        "unapprove_reason": "Optional note for the unapprove",
+        "configure_chain": "Set Approval Persons",
+        "chain_title": "Approval chain",
+        "chain_reverse": "Unapprove follows the same chain in reverse",
+        "chain_empty": "No Approval Persons set yet — requests use the old single-step / role rules.",
+        "step_of": "Step {step} of {total}",
         "none": "Nothing here.",
+        "wo_ra_note": "Work orders and RA bills stay on the Construction screens — they use project roles (project manager / RA bill approve), not this inbox or the Approval Matrix.",
         "status": {
             "approved": "Approved",
             "rejected": "Rejected"
+        }
+    },
+    "org": {
+        "hint": "Organization profile and the Approval Matrix for every operation under Approvals.",
+        "profile": "Profile",
+        "name": "Name",
+        "phone": "Phone",
+        "email": "Email",
+        "address": "Address",
+        "tax_id": "Tax ID",
+        "approval_chain": "Approval Persons",
+        "approval_chain_hint": "Requisition and other approvals go Person 1 → Person 2 → … in order. Unapprove walks the same chain backwards. Leave a slot empty to skip it.",
+        "approval_matrix": "Set Approval Profile",
+        "approval_matrix_hint": "Search the operations that go through Approvals, turn on a matrix, pick at least {min} authorities, and upload each person’s e-signature. After they approve, those signatures appear on the print/report.",
+        "approval_matrix_wo_note": "Construction budgets and material requisitions can use this matrix. Work orders and RA bills stay in-module: PM decides work orders; users with RA-bill approve decide running bills. They never appear in the Approvals inbox.",
+        "search_operations": "Search approval operations…",
+        "enable_matrix": "Use approval matrix",
+        "min_persons": "Select at least {min} Approval Persons.",
+        "approval_person": "Approval Person {n}",
+        "none": "— not set —",
+        "signature_required": "E-signature required",
+        "signature_ready": "New signature ready to save",
+        "no_operations": "No operations match your search.",
+        "e_signatures": "Approved authorities",
+        "no_signature": "No signature",
+        "group": {
+            "purchasing": "Purchasing",
+            "finance": "Finance",
+            "construction": "Construction"
+        }
+    },
+    "master": {
+        "hint": "Lists that fill dropdowns on forms: property category, document category, expense category, income source and more.",
+        "add": "Add item",
+        "add_hint": "Code is stored on records; name is what people see in dropdowns.",
+        "code": "Code",
+        "name_bn": "Name (Bangla)",
+        "sort": "Order",
+        "system": "System",
+        "empty": "No items yet.",
+        "charge_add": "Add rent charge type",
+        "types": {
+            "property_category": "Property category",
+            "document_category": "Document category",
+            "income_source": "Income source",
+            "expense_category": "Expense category",
+            "charge_type": "Rent charge type",
+            "building_type": "Building type",
+            "property_ownership": "Ownership",
+            "property_lifecycle": "Lifecycle",
+            "land_unit": "Land unit",
+            "vehicle_fuel": "Vehicle fuel",
+            "expense_payment_method": "Expense payment method",
+            "rent_payment_method": "Rent payment method",
+            "vendor_type": "Vendor type",
+            "staff_designation": "Staff designation",
+            "staff_salary_type": "Salary type",
+            "complaint_category": "Complaint category",
+            "complaint_priority": "Complaint priority",
+            "unit_type": "Unit type",
+            "unit_category": "Unit category",
+            "meter_type": "Meter type",
+            "asset_category": "Asset category",
+            "inventory_unit": "Inventory unit",
+            "vendor_contract_type": "Contract type"
         }
     },
     "lifecycle": {
@@ -1485,6 +1604,8 @@
         "overdue_n": "{n} overdue",
         "all_paid": "Nothing is due. Thank you!",
         "view_bill": "View bill",
+        "pay_online": "Pay online",
+        "pay_hint": "You will leave this site for a secure payment page. After paying, return here — staff confirm the receipt.",
         "monthly_rent": "Monthly rent",
         "lease_period": "Lease",
         "moving_out": "Move-out planned on {date}",
@@ -1581,6 +1702,18 @@
             },
             "cons_requisition": {
                 "warn": "{building}: requisition {req} is waiting for your approval."
+            },
+            "approval_needed": {
+                "warn": "{requester} sent “{title}” for approval ({type})."
+            },
+            "approval_approved": {
+                "warn": "Your request “{title}” was approved."
+            },
+            "approval_rejected": {
+                "critical": "Your request “{title}” was rejected."
+            },
+            "approval_advanced": {
+                "warn": "“{title}” moved to the next approval step ({level})."
             },
             "cons_lowstock": {
                 "warn": "{building}: {count} item(s) are low in the site store ({items})."
@@ -2236,6 +2369,7 @@
     "cons": {
         "title": "Projects",
         "hint": "Construction projects: land, schedule, permits and the people around them.",
+        "empty": "No projects yet. Start with a new project — BOQ, budget and site work follow from there.",
         "add": "New project",
         "edit": "Edit project",
         "search": "Search name or code…",
@@ -2432,8 +2566,10 @@
         "from_boq": "made from {v}",
         "approved_by": "approved by {who} on {at}",
         "approve": "Approve budget",
+        "submit": "Send for approval",
         "reopen": "Reopen",
         "confirm_approve": "Approve this budget? After that the BOQ and the lines are locked.",
+        "confirm_submit": "Send this budget for approval?",
         "confirm_reopen": "Reopen the budget? Pending transfer requests will be dropped.",
         "closed": "This project is finished or cancelled, so its budget cannot be changed.",
         "boq_total": "BOQ total",
@@ -2623,6 +2759,11 @@
         "edit": "Edit work order",
         "ledger": "Contractor ledger",
         "ledger_hint": "What each contractor was promised, billed and paid on this project.",
+        "ledgers_title": "Contractor ledgers",
+        "ledgers_hint": "Open a project to see what each contractor was promised, billed and paid.",
+        "orders": "Work orders",
+        "contractors": "Contractors",
+        "open_ledger": "Open ledger",
         "wo_no": "Work order",
         "title_field": "Title",
         "contractor": "Contractor",
@@ -2665,6 +2806,8 @@
         "approve": "Approve",
         "reject": "Reject",
         "reject_reason": "Reason for rejection",
+        "approval_path_note": "Approved here by the project manager (role permission) — not via the Approvals inbox or Approval Matrix.",
+        "bill_approval_path_note": "Approved here by someone with RA-bill approve permission — not via the Approvals inbox or Approval Matrix.",
         "cancel": "Cancel work order",
         "complete": "Mark completed",
         "confirm_cancel": "Cancel this work order?",
@@ -2860,11 +3003,17 @@
         "issues": "Issues / delays",
         "tomorrow_plan": "Plan for tomorrow",
         "photos": "Photos",
+        "photos_hint": "On a phone, use Take photo for the camera, or choose from the gallery. Location is attached when allowed.",
         "min_photos": "At least {n} photos are needed before sending.",
-        "add_photo": "Add photo",
+        "add_photo": "Upload photo",
+        "take_photo": "Take photo",
+        "choose_gallery": "Choose from gallery",
         "caption": "Caption",
         "floor": "Floor",
-        "geo": "Location (optional)",
+        "geo": "Attach location",
+        "geo_busy": "Getting location…",
+        "geo_unsupported": "This device cannot share location.",
+        "geo_failed": "Location was denied or timed out — you can still upload.",
         "status": {
             "draft": "Draft",
             "submitted": "Waiting for review",
@@ -2895,6 +3044,8 @@
         "budget": "Budget used",
         "report_today": "Today's reports",
         "no_report": "Missing",
+        "empty": "No construction projects yet. Create one to see progress, budget and site waiting items here.",
+        "view_projects": "All projects",
         "kinds": {
             "requisition": "Requisition",
             "work_order": "Work order",
@@ -2945,6 +3096,8 @@
         "pending": "Pending",
         "new_inspection": "Open inspection",
         "record": "Record result",
+        "cancel_inspection": "Cancel draft",
+        "confirm_cancel_inspection": "Cancel this draft inspection?",
         "sign_off": "Sign off casting",
         "ncr_note": "NCR note",
         "insp_types": {
@@ -2960,7 +3113,8 @@
             "pending": "Pending",
             "pass": "Pass",
             "fail": "Fail",
-            "rework": "Rework"
+            "rework": "Rework",
+            "cancelled": "Cancelled"
         },
         "pre_pour": {
             "rebar_spacing": "Rebar spacing OK",
@@ -3057,6 +3211,18 @@
         "add_equipment": "Add equipment",
         "log_usage": "Log usage",
         "rent_cost": "Rental cost (period)",
+        "settle_rent": "Post rent to expenses",
+        "period_from": "Period from",
+        "period_to": "Period to",
+        "period": "Period",
+        "payment_method": "Payment method",
+        "fuel_rate": "Fuel rate / L",
+        "fuel_rate_hint": "Optional — multiplies logged litres",
+        "notes": "Notes",
+        "rent": "Rent",
+        "fuel": "Fuel",
+        "total": "Total",
+        "settled_by": "Settled by",
         "eq_types": {
             "mixer": "Mixer",
             "vibrator": "Vibrator",
@@ -3146,6 +3312,22 @@
         "planned": "Planned progress",
         "meeting_title": "Title"
     },
+    "sched": {
+        "title": "Schedule / Gantt",
+        "hint": "Open a project to edit phases, tasks and the Gantt chart.",
+        "progress": "Actual",
+        "planned": "Planned",
+        "planned_end": "Planned end",
+        "behind": "Behind plan",
+        "open": "Open schedule"
+    },
+    "crep": {
+        "title": "Construction reports",
+        "hint": "Progress, budget, material, contractor and labour reports by project.",
+        "progress": "Progress",
+        "budget": "Budget",
+        "open": "Open reports"
+    },
     "ho": {
         "title": "Handover",
         "hint": "Hand completed projects to Rental: building, units, assets, DLP and investment cost.",
@@ -3174,6 +3356,9 @@
         "confirm": "I confirm snags are closed and the building is ready for rental.",
         "perform": "Hand over to Rental",
         "not_ready": "Finish the readiness checks first (complete project + 100% snags).",
+        "snag_gate_title": "Open snags block handover",
+        "snag_gate_hint": "Close every snag on the Quality screen, then return here. Handover stays locked until the list is empty.",
+        "open_snags": "Open Quality → Snags",
         "done_at": "Handed over at",
         "created": "Created",
         "investment": "Investment",

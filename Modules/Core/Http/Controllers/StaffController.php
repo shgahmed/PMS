@@ -10,9 +10,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Building;
-use Modules\Core\Models\Expense;
 use Modules\Core\Models\PayrollLine;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Staff;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Models\StaffAttendance;
 use Modules\Core\Services\NumberSeries;
 use Modules\Core\Services\PayrollService;
@@ -23,7 +24,11 @@ class StaffController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly NumberSeries $numbers, private readonly PayrollService $payroll) {}
+    public function __construct(
+        private readonly NumberSeries $numbers,
+        private readonly PayrollService $payroll,
+        private readonly MasterDataService $master,
+    ) {}
 
     private function authorizeStaff(Request $request, Staff $staff): void
     {
@@ -59,7 +64,7 @@ class StaffController
         return Inertia::render('Core/Staff/Index', [
             'staff' => $staff,
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'designations' => Staff::DESIGNATIONS,
+            'designations' => $this->master->codes(MasterItem::TYPE_STAFF_DESIGNATION),
             'filters' => $request->only('building_id', 'status', 'designation', 'search'),
             'canPay' => $canPay,
         ]);
@@ -124,9 +129,9 @@ class StaffController
         return [
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'designations' => Staff::DESIGNATIONS,
-            'salaryTypes' => Staff::SALARY_TYPES,
-            'methods' => array_values(array_diff(Expense::METHODS, ['petty_cash'])),
+            'designations' => $this->master->codes(MasterItem::TYPE_STAFF_DESIGNATION),
+            'salaryTypes' => $this->master->codes(MasterItem::TYPE_STAFF_SALARY_TYPE),
+            'methods' => array_values(array_diff($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD), ['petty_cash'])),
             'canPay' => $request->user()->can('core.payroll.manage'),
             'canHeadOffice' => Building::seesAll($request->user()),
             'today' => today()->toDateString(),
@@ -142,7 +147,7 @@ class StaffController
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
             'nid' => ['nullable', 'string', 'max:30'],
-            'designation' => ['required', Rule::in(Staff::DESIGNATIONS)],
+            'designation' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_STAFF_DESIGNATION))],
             'building_id' => ['nullable', 'integer', 'exists:core_buildings,id'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'joined_on' => ['required', 'date'],
@@ -152,9 +157,9 @@ class StaffController
             'emergency_contact' => ['nullable', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ] + ($canPay ? [
-            'salary_type' => ['required', Rule::in(Staff::SALARY_TYPES)],
+            'salary_type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_STAFF_SALARY_TYPE))],
             'base_salary' => ['required', 'numeric', 'min:0', 'max:99999999'],
-            'pay_method' => ['required', Rule::in(array_diff(Expense::METHODS, ['petty_cash']))],
+            'pay_method' => ['required', Rule::in(array_diff($this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD), ['petty_cash']))],
             'pay_account' => ['nullable', 'string', 'max:60'],
         ] : []));
 

@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -16,7 +16,13 @@ const props = defineProps<{
     ready: {
         ready: boolean;
         checks: { key: string; ok: boolean; label: string }[];
-        snag: { total: number; closed: number; percent: number };
+        snag: {
+            total: number;
+            closed: number;
+            percent: number;
+            open?: { id: number; unit: string; area: string | null; description: string; status: string; due: string | null }[];
+            by_unit?: { unit: string; total: number; closed: number; percent: number }[];
+        };
         construction_cost: number;
         wip_balance: number;
         floors_planned: number;
@@ -110,6 +116,28 @@ const submit = () => {
                     </CardContent>
                 </Card>
 
+                <Card v-if="(ready.snag.open?.length ?? 0) > 0">
+                    <CardContent class="space-y-3 p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p class="text-sm font-medium text-amber-800">{{ t('ho.snag_gate_title') }}</p>
+                                <p class="text-sm text-muted-foreground">{{ t('ho.snag_gate_hint') }}</p>
+                            </div>
+                            <Button as-child size="sm" variant="outline">
+                                <Link :href="route('construction.projects.quality', { project: project.id, tab: 'snags' })">{{ t('ho.open_snags') }}</Link>
+                            </Button>
+                        </div>
+                        <ul class="space-y-1 text-sm">
+                            <li v-for="s in ready.snag.open" :key="s.id" class="flex flex-wrap gap-x-2 border-b py-1 last:border-0">
+                                <span class="font-medium">{{ s.unit }}</span>
+                                <span class="text-muted-foreground">{{ s.status }}</span>
+                                <span>{{ s.description }}</span>
+                                <span v-if="s.due" class="text-xs text-muted-foreground">{{ s.due }}</span>
+                            </li>
+                        </ul>
+                    </CardContent>
+                </Card>
+
                 <Card>
                     <CardContent class="space-y-4 p-4">
                         <div class="grid gap-3 sm:grid-cols-3">
@@ -147,8 +175,8 @@ const submit = () => {
                         <div v-if="form.errors.confirm || form.errors.snags || form.errors.status || form.errors.project" class="text-sm text-red-600">
                             {{ form.errors.confirm || form.errors.snags || form.errors.status || form.errors.project }}
                         </div>
-                        <Button :disabled="!canPerform || form.processing || !form.confirm" @click="submit">{{ t('ho.perform') }}</Button>
-                        <p v-if="!canPerform" class="text-sm text-muted-foreground">{{ t('ho.not_ready') }}</p>
+                        <Button :disabled="!canPerform || form.processing || !form.confirm || (ready.snag.open?.length ?? 0) > 0" @click="submit">{{ t('ho.perform') }}</Button>
+                        <p v-if="!canPerform || (ready.snag.open?.length ?? 0) > 0" class="text-sm text-muted-foreground">{{ t('ho.not_ready') }}</p>
                     </CardContent>
                 </Card>
             </template>

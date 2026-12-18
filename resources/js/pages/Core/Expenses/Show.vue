@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ApprovalSignatures, { type SignatureRow } from '@/components/ApprovalSignatures.vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,6 +16,7 @@ const props = defineProps<{
     canEdit: boolean;
     canCancel: boolean;
     autoLimit: string;
+    approval_signatures?: SignatureRow[];
 }>();
 
 const { t, locale } = useI18n();
@@ -115,6 +117,8 @@ const submitReason = () =>
                     </a>
                 </CardContent>
             </Card>
+
+            <ApprovalSignatures v-if="approval_signatures?.length" class="max-w-3xl" :signatures="approval_signatures" />
         </div>
     </AppLayout>
 </template>

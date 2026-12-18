@@ -15,7 +15,7 @@ use Modules\Core\Models\Store;
 use Modules\Core\Models\Vendor;
 
 /**
- * Buying goods: draft -> (approval) -> approved -> received in one or more deliveries.
+ * Purchase requisition: draft -> multi-level approval -> approved -> material receive -> (stock) -> material issue.
  *
  * Receiving goes through StockService, so stock, average cost and the ledger stay in one place.
  */
@@ -30,7 +30,7 @@ class PurchaseOrderService
     /**
      * Create a draft, or replace the content of a draft / rejected order.
      *
-     * @param  array{vendor_id: int, store_id: int, order_date: string, expected_on?: ?string, terms?: ?string, notes?: ?string, lines: list<array{item_id: int, qty: float|int|string, unit_cost: float|int|string}>}  $data
+     * @param  array{vendor_id?: int|null, store_id: int, order_date: string, expected_on?: ?string, terms?: ?string, notes?: ?string, lines: list<array{item_id: int, qty: float|int|string, unit_cost: float|int|string}>}  $data
      */
     public function save(array $data, User $user, ?PurchaseOrder $po = null): PurchaseOrder
     {
@@ -46,9 +46,13 @@ class PurchaseOrderService
             if (! $store || ! $store->is_active) {
                 throw ValidationException::withMessages(['store_id' => 'Choose an active store you have access to.']);
             }
-            $vendor = Vendor::find((int) $data['vendor_id']);
-            if (! $vendor || ! $vendor->is_active) {
-                throw ValidationException::withMessages(['vendor_id' => 'Choose an active vendor.']);
+            $vendorId = null;
+            if (! empty($data['vendor_id'])) {
+                $vendor = Vendor::find((int) $data['vendor_id']);
+                if (! $vendor || ! $vendor->is_active) {
+                    throw ValidationException::withMessages(['vendor_id' => 'Choose an active vendor.']);
+                }
+                $vendorId = $vendor->id;
             }
             if (empty($data['lines'])) {
                 throw ValidationException::withMessages(['lines' => 'Add at least one item.']);
@@ -71,7 +75,7 @@ class PurchaseOrderService
             }
 
             $fields = [
-                'vendor_id' => $vendor->id,
+                'vendor_id' => $vendorId,
                 'store_id' => $store->id,
                 'order_date' => Carbon::parse($data['order_date'])->toDateString(),
                 'expected_on' => ! empty($data['expected_on']) ? Carbon::parse($data['expected_on'])->toDateString() : null,
@@ -85,7 +89,7 @@ class PurchaseOrderService
                 $po->lines()->delete();
             } else {
                 $po = PurchaseOrder::create($fields + [
-                    'po_no' => $this->numbers->next('po', Carbon::parse($data['order_date'])),
+                    'po_no' => $this->numbers->next('purchase_requisition', Carbon::parse($data['order_date'])),
                     'status' => 'draft',
                     'created_by' => $user->id,
                 ]);
@@ -97,34 +101,38 @@ class PurchaseOrderService
         });
     }
 
-    /** Ask for approval. Small orders, and orders by someone who may approve, go straight through. */
+    /** Ask for approval (Department → Admin → Management). Small amounts / management cover go straight through. */
     public function submit(PurchaseOrder $po, User $user): PurchaseOrder
     {
         return DB::transaction(function () use ($po, $user) {
             $po = PurchaseOrder::query()->lockForUpdate()->with(['store', 'vendor'])->findOrFail($po->id);
 
             if (! $po->isEditable()) {
-                throw ValidationException::withMessages(['status' => 'This order was already sent.']);
+                throw ValidationException::withMessages(['status' => 'This requisition was already sent.']);
             }
             if (! $po->lines()->exists() || (float) $po->total <= 0) {
-                throw ValidationException::withMessages(['lines' => 'The order has no value yet. Add the prices first.']);
+                throw ValidationException::withMessages(['lines' => 'The requisition has no value yet. Add the prices first.']);
             }
 
+            $title = $po->vendor?->name ? "{$po->po_no} - {$po->vendor->name}" : $po->po_no;
             $approval = $this->approvals->submit(
-                $po, 'purchase_order', "{$po->po_no} - {$po->vendor->name}", (float) $po->total,
+                $po, 'purchase_requisition', $title, (float) $po->total,
                 $po->store->building_id, $user, (float) config('cpms.po_approval_limit', 20000),
             );
 
-            $po->update(['status' => $approval->status === 'approved' ? 'approved' : 'pending']);
+            $po->update([
+                'status' => $approval->status === 'approved' ? 'approved' : 'pending',
+                'approval_level' => $approval->status === 'approved' ? null : $approval->level,
+            ]);
 
             return $po->refresh();
         });
     }
 
-    /** Called when a person decided on the approval. */
+    /** Called when the final approval step is decided (or the chain is rejected). */
     public function onDecided(Approval $approval): void
     {
-        if ($approval->type !== 'purchase_order') {
+        if (! in_array($approval->type, ['purchase_requisition', 'purchase_order'], true)) {
             return;
         }
 
@@ -132,8 +140,34 @@ class PurchaseOrderService
             $po = PurchaseOrder::query()->lockForUpdate()->find($approval->subject_id);
 
             if ($po && $po->status === 'pending') {
-                $po->update(['status' => $approval->status === 'approved' ? 'approved' : 'rejected']);
+                $po->update([
+                    'status' => $approval->status === 'approved' ? 'approved' : 'rejected',
+                    'approval_level' => null,
+                ]);
             }
+        });
+    }
+
+    /** Final-chain unapprove: put the requisition back to waiting. */
+    public function onUnapproved(Approval $approval): void
+    {
+        if (! in_array($approval->type, ['purchase_requisition', 'purchase_order'], true)) {
+            return;
+        }
+
+        DB::transaction(function () use ($approval) {
+            $po = PurchaseOrder::query()->lockForUpdate()->find($approval->subject_id);
+            if (! $po || ! in_array($po->status, ['approved', 'pending'], true)) {
+                return;
+            }
+            // Only rewind while nothing has been received yet.
+            if (in_array($po->status, ['partial', 'received'], true)) {
+                return;
+            }
+            $po->update([
+                'status' => 'pending',
+                'approval_level' => $approval->level,
+            ]);
         });
     }
 

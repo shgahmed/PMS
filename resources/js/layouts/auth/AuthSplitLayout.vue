@@ -15,7 +15,7 @@ defineProps<{
         <div class="relative hidden h-full flex-col bg-muted p-10 text-white dark:border-r lg:flex">
             <div class="absolute inset-0 bg-zinc-900" />
             <Link :href="route('home')" class="relative z-20 flex items-center gap-3 text-lg font-medium">
-                <div class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-[#c4121a]">
+                <div class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-[#9b1c2e]">
                     <img src="/images/logo-ep.jpg" alt="Elegant Properties" class="h-full w-full object-cover" />
                 </div>
                 <div class="leading-tight">

@@ -5,6 +5,8 @@ export interface Auth {
     user: User;
     roles: string[];
     permissions: string[];
+    /** Named as an Approval Person in Organization settings. */
+    approvalPerson?: boolean;
 }
 
 export interface BreadcrumbItem {

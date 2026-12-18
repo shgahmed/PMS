@@ -24,14 +24,17 @@ class Approval extends Model
         return ['amount' => 'decimal:2', 'auto' => 'boolean', 'decided_at' => 'datetime'];
     }
 
-    /** Requests with no building belong to head office: owner / GM only. */
+    /** Requests with no building belong to head office: owner / GM only. Named assignees always see theirs. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if (Building::seesAll($user)) {
             return $query;
         }
 
-        return $query->whereIn('core_approvals.building_id', Building::query()->visibleTo($user)->select('core_buildings.id'));
+        return $query->where(function (Builder $q) use ($user) {
+            $q->where('core_approvals.assignee_id', $user->id)
+                ->orWhereIn('core_approvals.building_id', Building::query()->visibleTo($user)->select('core_buildings.id'));
+        });
     }
 
     public function subject(): MorphTo
@@ -47,6 +50,11 @@ class Approval extends Model
     public function decider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assignee_id');
     }
 
     public function building(): BelongsTo

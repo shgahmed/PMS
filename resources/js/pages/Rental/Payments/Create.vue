@@ -76,13 +76,14 @@ watch(
     },
 );
 
-// Prefill the amount with the chosen bill's balance.
+// Prefill the amount with the chosen bill's balance (immediate for deep links with bill_id).
 watch(
     () => [form.bill_id, props.openBills],
     () => {
         const b = props.openBills.find((x) => x.id === Number(form.bill_id));
         if (b && !form.amount) form.amount = b.balance;
     },
+    { immediate: true },
 );
 
 const submit = () => form.post(route('rental.payments.store'));

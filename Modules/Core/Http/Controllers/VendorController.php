@@ -7,11 +7,14 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Vendor;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Support\Money;
 
 class VendorController
 {
+    public function __construct(private readonly MasterDataService $master) {}
     private const FIELDS = ['name', 'type', 'contact_person', 'phone', 'email', 'address', 'tin', 'bin', 'trade_license', 'nid', 'is_active', 'notes'];
 
     public function index(Request $request): Response
@@ -32,13 +35,13 @@ class VendorController
         return Inertia::render('Core/Vendors/Index', [
             'vendors' => $vendors,
             'filters' => $request->only('search', 'type'),
-            'types' => Vendor::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_VENDOR_TYPE),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('Core/Vendors/Form', ['vendor' => null, 'types' => Vendor::TYPES]);
+        return Inertia::render('Core/Vendors/Form', ['vendor' => null, 'types' => $this->master->codes(MasterItem::TYPE_VENDOR_TYPE)]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -50,7 +53,7 @@ class VendorController
 
     public function edit(Vendor $vendor): Response
     {
-        return Inertia::render('Core/Vendors/Form', ['vendor' => $vendor->only(['id', ...self::FIELDS]), 'types' => Vendor::TYPES]);
+        return Inertia::render('Core/Vendors/Form', ['vendor' => $vendor->only(['id', ...self::FIELDS]), 'types' => $this->master->codes(MasterItem::TYPE_VENDOR_TYPE)]);
     }
 
     public function update(Request $request, Vendor $vendor): RedirectResponse
@@ -79,7 +82,7 @@ class VendorController
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'type' => ['required', Rule::in(Vendor::TYPES)],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_VENDOR_TYPE))],
             'contact_person' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],

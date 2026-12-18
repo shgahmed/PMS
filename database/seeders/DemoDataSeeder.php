@@ -51,31 +51,36 @@ class DemoDataSeeder extends Seeder
 
             return;
         }
-        if (Building::where('code', 'DEMO-A')->exists()) {
-            $this->command?->warn('Demo data is already there. Nothing to do.');
-
-            return;
-        }
 
         $this->call(CoreDatabaseSeeder::class);
-        $this->call(\Modules\Rental\Database\Seeders\RentalDatabaseSeeder::class);
+        if (config('cpms.modules.rental')) {
+            $this->call(\Modules\Rental\Database\Seeders\RentalDatabaseSeeder::class);
+        }
 
-        $this->owner = User::role(config('cpms.owner_role', 'owner'))->first()
-            ?? tap(User::factory()->create(['name' => 'Demo Owner', 'email' => 'demo.owner@cpms.test']), fn ($u) => $u->assignRole('owner'));
+        if (Building::where('code', 'DEMO-A')->exists()) {
+            $this->command?->warn('Rental demo data is already there — skipping rental buildings.');
+        } else {
+            $this->owner = User::role(config('cpms.owner_role', 'owner'))->first()
+                ?? tap(User::factory()->create(['name' => 'Demo Owner', 'email' => 'demo.owner@cpms.test']), fn ($u) => $u->assignRole('owner'));
 
-        [$a, $b] = $this->buildings();
-        $this->users($a, $b);
-        $vendors = $this->vendors();
-        $this->rentRoll([$a, $b]);
-        $this->billing([$a, $b]);
-        $this->money([$a, $b], $vendors);
-        $this->staff([$a, $b]);
-        $this->inventory([$a, $b], $vendors);
-        $this->assets($a, $b, $vendors);
-        $this->contracts($a, $vendors);
-        $this->complaints($a);
+            [$a, $b] = $this->buildings();
+            $this->users($a, $b);
+            $vendors = $this->vendors();
+            $this->rentRoll([$a, $b]);
+            $this->billing([$a, $b]);
+            $this->money([$a, $b], $vendors);
+            $this->staff([$a, $b]);
+            $this->inventory([$a, $b], $vendors);
+            $this->assets($a, $b, $vendors);
+            $this->contracts($a, $vendors);
+            $this->complaints($a);
 
-        $this->command?->info('Demo data created. Logins: demo.manager@cpms.test, demo.accountant@cpms.test, demo.caretaker@cpms.test (password: password).');
+            $this->command?->info('Rental demo created. Logins: demo.manager@cpms.test, demo.accountant@cpms.test, demo.caretaker@cpms.test (password: password).');
+        }
+
+        if (config('cpms.modules.construction')) {
+            $this->call(\Modules\Construction\Database\Seeders\ConstructionDemoSeeder::class);
+        }
     }
 
     /** @return array{0: Building, 1: Building} */

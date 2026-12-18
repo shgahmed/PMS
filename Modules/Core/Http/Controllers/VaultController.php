@@ -9,22 +9,28 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\VaultDocument;
 use Modules\Core\Models\VaultVersion;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\VaultService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** The document vault: deeds, licences, insurance, certificates ... with expiry dates and version history. */
 class VaultController extends Controller
 {
-    public function __construct(private readonly VaultService $vault) {}
+    public function __construct(
+        private readonly VaultService $vault,
+        private readonly MasterDataService $master,
+    ) {}
 
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $categories = $this->master->codes(MasterItem::TYPE_DOCUMENT_CATEGORY);
         $filters = $request->validate([
             'building_id' => ['nullable', 'string', 'max:20'],
-            'category' => ['nullable', Rule::in(VaultDocument::CATEGORIES)],
+            'category' => ['nullable', Rule::in($categories)],
             'group' => ['nullable', Rule::in(array_keys(VaultDocument::GROUPS))],
             'state' => ['nullable', Rule::in(['attention', 'expired', 'expiring', 'valid', 'none'])],
             'q' => ['nullable', 'string', 'max:100'],
@@ -59,7 +65,7 @@ class VaultController extends Controller
                 'state' => $filters['state'] ?? '',
                 'q' => $filters['q'] ?? '',
             ],
-            'categories' => VaultDocument::CATEGORIES,
+            'categories' => $this->master->options(MasterItem::TYPE_DOCUMENT_CATEGORY),
             'groups' => array_keys(VaultDocument::GROUPS),
             'buildings' => Building::query()->visibleTo($user)->orderBy('name')->get(['core_buildings.id', 'name']),
             'headOffice' => Building::seesAll($user),
@@ -200,7 +206,7 @@ class VaultController extends Controller
     {
         return [
             'building_id' => ['nullable', 'integer', 'exists:core_buildings,id'],
-            'category' => ['required', Rule::in(VaultDocument::CATEGORIES)],
+            'category' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_DOCUMENT_CATEGORY))],
             'title' => ['required', 'string', 'max:150'],
             'reference_no' => ['nullable', 'string', 'max:80'],
             'issued_on' => ['nullable', 'date'],
@@ -218,7 +224,7 @@ class VaultController extends Controller
     private function formData(Request $request): array
     {
         return [
-            'categories' => VaultDocument::CATEGORIES,
+            'categories' => $this->master->options(MasterItem::TYPE_DOCUMENT_CATEGORY),
             'buildings' => Building::query()->visibleTo($request->user())->orderBy('name')->get(['core_buildings.id', 'name']),
             'headOffice' => Building::seesAll($request->user()),
             'maxMb' => VaultDocument::MAX_KB / 1024,

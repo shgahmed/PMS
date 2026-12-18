@@ -229,6 +229,10 @@ class LabourService
                 default => $method,
             };
 
+            if ($payment->expense_id) {
+                throw ValidationException::withMessages(['status' => 'This sheet already has a payment expense waiting for approval.']);
+            }
+
             $expense = $this->expenses->create([
                 'building_id' => $payment->project->building_id,
                 'category_id' => $this->labourCategory()->id,
@@ -239,9 +243,13 @@ class LabourService
                 'notes' => $payment->notes,
             ], $user);
 
+            // Mark paid only when the expense is on the books; otherwise keep draft until approve syncs.
             $payment->update([
-                'status' => 'paid', 'paid_on' => $data['paid_on'] ?? today()->toDateString(), 'paid_by' => $user->id,
-                'payment_method' => $method, 'expense_id' => $expense->id,
+                'status' => $expense->status === 'approved' ? 'paid' : 'draft',
+                'paid_on' => $data['paid_on'] ?? today()->toDateString(),
+                'paid_by' => $user->id,
+                'payment_method' => $method,
+                'expense_id' => $expense->id,
                 'signature_path' => $signature?->store('labour', 'local') ?? $payment->signature_path,
                 'photo_path' => $photo?->store('labour', 'local') ?? $payment->photo_path,
             ]);
@@ -250,14 +258,36 @@ class LabourService
         });
     }
 
-    public function cancelPayment(LabourPayment $payment): LabourPayment
+    public function cancelPayment(LabourPayment $payment, ?User $by = null): LabourPayment
     {
-        if ($payment->status !== 'draft') {
-            throw ValidationException::withMessages(['status' => 'A paid sheet cannot be cancelled.']);
-        }
-        $payment->update(['status' => 'cancelled']);
+        return DB::transaction(function () use ($payment, $by) {
+            $payment = LabourPayment::query()->lockForUpdate()->findOrFail($payment->id);
+            if ($payment->status !== 'draft') {
+                throw ValidationException::withMessages(['status' => 'A paid sheet cannot be cancelled.']);
+            }
+            // A pay() that is still waiting on expense approval must drop that expense too.
+            if ($payment->expense_id) {
+                $expense = \Modules\Core\Models\Expense::query()->lockForUpdate()->find($payment->expense_id);
+                if ($expense && $expense->status === 'pending') {
+                    $actor = $by ?? ($payment->paid_by ? User::query()->find($payment->paid_by) : null);
+                    if (! $actor) {
+                        throw ValidationException::withMessages(['status' => 'Cannot cancel the linked expense without a user.']);
+                    }
+                    $this->expenses->cancel($expense, 'Labour sheet cancelled before expense approval.', $actor);
+                } elseif ($expense && $expense->status === 'approved') {
+                    throw ValidationException::withMessages(['status' => 'The linked expense is already approved; reverse it from Expenses first.']);
+                }
+            }
+            $payment->update([
+                'status' => 'cancelled',
+                'expense_id' => null,
+                'paid_on' => null,
+                'paid_by' => null,
+                'payment_method' => null,
+            ]);
 
-        return $payment->refresh();
+            return $payment->refresh();
+        });
     }
 
     /** Draft wage sheets are money promised but not paid. */

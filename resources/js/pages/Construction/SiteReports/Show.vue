@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -49,11 +49,71 @@ const save = (send: boolean) => {
 };
 const submit = () => router.post(route('construction.projects.site-reports.submit', [props.project.id, props.report.id]), {}, { preserveScroll: true });
 
-const photo = useForm({ photo: null as File | null, caption: '', floor: '', lat: '' as string | number, lng: '' as string | number });
+const photo = useForm({
+    photo: null as File | null,
+    caption: '',
+    floor: '',
+    lat: '' as string | number,
+    lng: '' as string | number,
+    taken_at: '' as string,
+});
+const previewUrl = ref<string | null>(null);
+const geoBusy = ref(false);
+const geoError = ref('');
+const cameraInput = ref<HTMLInputElement | null>(null);
+const galleryInput = ref<HTMLInputElement | null>(null);
+
+const clearPreview = () => {
+    if (previewUrl.value) {
+        URL.revokeObjectURL(previewUrl.value);
+        previewUrl.value = null;
+    }
+};
+
+const grabGeo = () => {
+    geoError.value = '';
+    if (!navigator.geolocation) {
+        geoError.value = t('sr.geo_unsupported');
+        return;
+    }
+    geoBusy.value = true;
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            photo.lat = Number(pos.coords.latitude.toFixed(7));
+            photo.lng = Number(pos.coords.longitude.toFixed(7));
+            geoBusy.value = false;
+        },
+        () => {
+            geoError.value = t('sr.geo_failed');
+            geoBusy.value = false;
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
+};
+
+const onPhotoPicked = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    clearPreview();
+    photo.photo = file;
+    photo.taken_at = file ? new Date().toISOString().slice(0, 19).replace('T', ' ') : '';
+    if (file) {
+        previewUrl.value = URL.createObjectURL(file);
+        grabGeo();
+    }
+    input.value = '';
+};
+
 const addPhoto = () => {
     if (!photo.photo) return;
     photo.post(route('construction.projects.site-reports.photos.store', [props.project.id, props.report.id]), {
-        forceFormData: true, preserveScroll: true, onSuccess: () => photo.reset(),
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            clearPreview();
+            photo.reset();
+            geoError.value = '';
+        },
     });
 };
 const delPhoto = (id: number) => confirm(t('common.confirm_delete')) && router.delete(route('construction.projects.site-reports.photos.destroy', [props.project.id, props.report.id, id]), { preserveScroll: true });
@@ -62,13 +122,7 @@ const returning = ref(false);
 const note = ref('');
 const review = (decision: 'ok' | 'return') => router.post(route('construction.projects.site-reports.review', [props.project.id, props.report.id]), { decision, note: note.value }, { preserveScroll: true, onSuccess: () => (returning.value = false) });
 
-const grabGeo = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-        photo.lat = Number(pos.coords.latitude.toFixed(7));
-        photo.lng = Number(pos.coords.longitude.toFixed(7));
-    });
-};
+onBeforeUnmount(clearPreview);
 </script>
 
 <template>
@@ -124,23 +178,36 @@ const grabGeo = () => {
 
             <div>
                 <h2 class="mb-2 text-lg font-medium">{{ t('sr.photos') }} <span class="text-sm font-normal text-muted-foreground">({{ photos.length }}/{{ minPhotos }})</span></h2>
+                <p class="mb-2 text-sm text-muted-foreground">{{ t('sr.photos_hint') }}</p>
                 <p v-if="form.errors.photos || photo.errors.photos" class="mb-2 text-sm text-red-600">{{ form.errors.photos || photo.errors.photos }}</p>
-                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     <a v-for="p in photos" :key="p.id" :href="route('construction.projects.site-reports.photos.show', [project.id, report.id, p.id])" target="_blank" class="relative overflow-hidden rounded-md border">
-                        <img :src="route('construction.projects.site-reports.photos.show', [project.id, report.id, p.id])" :alt="p.caption ?? ''" class="aspect-video w-full object-cover" />
+                        <img :src="route('construction.projects.site-reports.photos.show', [project.id, report.id, p.id])" :alt="p.caption ?? ''" class="aspect-[4/3] w-full object-cover" />
                         <div class="p-2 text-xs">{{ p.caption || p.floor || p.taken_at }}</div>
-                        <Button v-if="report.editable && canFill" type="button" size="sm" variant="outline" class="absolute right-2 top-2" @click.prevent="delPhoto(p.id)">×</Button>
+                        <Button v-if="report.editable && canFill" type="button" size="sm" variant="outline" class="absolute right-2 top-2 min-h-10 min-w-10" @click.prevent="delPhoto(p.id)">×</Button>
                     </a>
                 </div>
                 <Card v-if="report.editable && canFill" class="mt-3">
-                    <CardContent class="grid gap-3 pt-6 md:grid-cols-4">
-                        <FormField :label="t('sr.add_photo')" for="ph" :error="photo.errors.photo" class="md:col-span-2"><Input id="ph" type="file" accept="image/*" @input="photo.photo = ($event.target as HTMLInputElement).files?.[0] ?? null" /></FormField>
-                        <FormField :label="t('sr.caption')" for="cap"><Input id="cap" v-model="photo.caption" maxlength="120" /></FormField>
-                        <FormField :label="t('sr.floor')" for="fl"><Input id="fl" v-model="photo.floor" maxlength="40" /></FormField>
-                        <div class="flex items-end gap-2 md:col-span-4">
-                            <Button type="button" variant="outline" size="sm" @click="grabGeo">{{ t('sr.geo') }}</Button>
-                            <span v-if="photo.lat" class="text-xs text-muted-foreground">{{ photo.lat }}, {{ photo.lng }}</span>
-                            <Button :disabled="photo.processing || !photo.photo" @click="addPhoto">{{ t('sr.add_photo') }}</Button>
+                    <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
+                        <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" @change="onPhotoPicked" />
+                        <input ref="galleryInput" type="file" accept="image/*" class="hidden" @change="onPhotoPicked" />
+                        <div class="flex flex-col gap-2 sm:col-span-2 sm:flex-row">
+                            <Button type="button" class="min-h-11 flex-1" @click="cameraInput?.click()">{{ t('sr.take_photo') }}</Button>
+                            <Button type="button" variant="outline" class="min-h-11 flex-1" @click="galleryInput?.click()">{{ t('sr.choose_gallery') }}</Button>
+                        </div>
+                        <p v-if="photo.errors.photo" class="text-sm text-red-600 sm:col-span-2">{{ photo.errors.photo }}</p>
+                        <div v-if="previewUrl" class="overflow-hidden rounded-md border sm:col-span-2">
+                            <img :src="previewUrl" alt="" class="max-h-64 w-full object-contain bg-muted/30" />
+                        </div>
+                        <FormField :label="t('sr.caption')" for="cap"><Input id="cap" v-model="photo.caption" maxlength="120" class="min-h-11" /></FormField>
+                        <FormField :label="t('sr.floor')" for="fl"><Input id="fl" v-model="photo.floor" maxlength="40" class="min-h-11" /></FormField>
+                        <div class="flex flex-col gap-2 sm:col-span-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Button type="button" variant="outline" class="min-h-11" :disabled="geoBusy" @click="grabGeo">{{ geoBusy ? t('sr.geo_busy') : t('sr.geo') }}</Button>
+                                <span v-if="photo.lat" class="text-xs text-muted-foreground">{{ photo.lat }}, {{ photo.lng }}</span>
+                            </div>
+                            <p v-if="geoError" class="text-xs text-amber-700">{{ geoError }}</p>
+                            <Button class="min-h-11 w-full sm:w-auto" :disabled="photo.processing || !photo.photo" @click="addPhoto">{{ t('sr.add_photo') }}</Button>
                         </div>
                     </CardContent>
                 </Card>

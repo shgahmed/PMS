@@ -3,11 +3,21 @@
 namespace Modules\Construction\Models;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Construction\Database\Factories\EquipmentUsageFactory;
 
 class EquipmentUsage extends Model
 {
+    /** @use HasFactory<EquipmentUsageFactory> */
+    use HasFactory;
+
+    protected static function newFactory(): EquipmentUsageFactory
+    {
+        return EquipmentUsageFactory::new();
+    }
+
     protected $table = 'cons_equipment_usage';
 
     protected $guarded = ['id'];

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
+import InventoryActionButtons from '@/components/inventory/InventoryActionButtons.vue';
 import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -64,7 +65,10 @@ const submit = () => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
-            <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
+                <InventoryActionButtons active="count" />
+            </div>
             <InventoryTabs active="count" />
             <p class="text-sm text-muted-foreground">{{ t('inventory.count_hint') }}</p>
 

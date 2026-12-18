@@ -27,7 +27,8 @@ class NumberSeries
         'work_order' => ['prefix' => 'WO-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'labour_pay' => ['prefix' => 'LP-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'ra_bill' => ['prefix' => 'RA-', 'padding' => 5, 'reset_cycle' => 'yearly'],
-        'requisition' => ['prefix' => 'RQ-', 'padding' => 5, 'reset_cycle' => 'yearly'],
+        'requisition' => ['prefix' => 'RQ-', 'padding' => 5, 'reset_cycle' => 'yearly'], // construction material reqs
+        'purchase_requisition' => ['prefix' => 'PR-', 'padding' => 5, 'reset_cycle' => 'yearly'], // inventory purchase reqs
         'ncr' => ['prefix' => 'NCR-', 'padding' => 4, 'reset_cycle' => 'yearly'],
         'rfi' => ['prefix' => 'RFI-', 'padding' => 4, 'reset_cycle' => 'yearly'],
         'vo' => ['prefix' => 'VO-', 'padding' => 4, 'reset_cycle' => 'yearly'],

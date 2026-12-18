@@ -26,12 +26,16 @@ const props = defineProps<{
     total: string;
     filters: Record<string, string>;
     buildings: { id: number; name: string }[];
-    sources: string[];
+    sources: ({ code: string; label: string } | string)[];
     canManage: boolean;
     today: string;
 }>();
 
 const { t } = useI18n();
+const sourceOptions = computed(() =>
+    props.sources.map((s) => (typeof s === 'string' ? { code: s, label: t(`enums.income_source.${s}`, s) } : s)),
+);
+const sourceLabel = (code: string) => sourceOptions.value.find((s) => s.code === code)?.label ?? t(`enums.income_source.${code}`, code);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('nav.rental.income'), href: '/rental/income' },
@@ -43,7 +47,13 @@ watch(f, () => {
     router.get(route('rental.income.index'), query, { preserveState: true, replace: true });
 });
 
-const form = useForm({ building_id: (props.buildings.length === 1 ? props.buildings[0].id : '') as number | string, source: 'parking', amount: '', date: props.today, note: '' });
+const form = useForm({
+    building_id: (props.buildings.length === 1 ? props.buildings[0].id : '') as number | string,
+    source: (typeof props.sources[0] === 'string' ? props.sources[0] : props.sources[0]?.code) || 'parking',
+    amount: '',
+    date: props.today,
+    note: '',
+});
 const add = () => form.post(route('rental.income.store'), { preserveScroll: true, onSuccess: () => form.reset('amount', 'note') });
 const remove = (id: number) => confirm(t('common.confirm_delete')) && router.delete(route('rental.income.destroy', id), { preserveScroll: true });
 const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 });
@@ -68,7 +78,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                         </FormField>
                         <FormField :label="t('income.source')" for="i_source" :error="form.errors.source">
                             <FormSelect id="i_source" v-model="form.source">
-                                <option v-for="s in sources" :key="s" :value="s">{{ t(`enums.income_source.${s}`) }}</option>
+                                <option v-for="s in sourceOptions" :key="s.code" :value="s.code">{{ s.label }}</option>
                             </FormSelect>
                         </FormField>
                         <FormField :label="t('leases.amount')" for="i_amount" :error="form.errors.amount"><Input id="i_amount" type="number" step="0.01" min="0" v-model="form.amount" required /></FormField>
@@ -84,7 +94,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                     <option v-for="b in buildings" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
                 </FormSelect>
                 <FormSelect v-model="f.source" :placeholder="t('income.all_sources')">
-                    <option v-for="s in sources" :key="s" :value="s">{{ t(`enums.income_source.${s}`) }}</option>
+                    <option v-for="s in sourceOptions" :key="s.code" :value="s.code">{{ s.label }}</option>
                 </FormSelect>
                 <Input type="date" v-model="f.from" />
                 <Input type="date" v-model="f.to" />
@@ -108,7 +118,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                             <tr v-for="r in incomes.data" :key="r.id" class="border-b last:border-0 hover:bg-muted/30">
                                 <td class="px-4 py-2">{{ r.date }}</td>
                                 <td class="px-4 py-2">{{ r.building }}</td>
-                                <td class="px-4 py-2">{{ t(`enums.income_source.${r.source}`) }}</td>
+                                <td class="px-4 py-2">{{ sourceLabel(r.source) }}</td>
                                 <td class="px-4 py-2">{{ r.note }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(r.amount) }}</td>
                                 <td v-if="canManage" class="px-4 py-2 text-right"><Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button></td>

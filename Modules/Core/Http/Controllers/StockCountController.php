@@ -10,6 +10,7 @@ use Modules\Core\Models\Item;
 use Modules\Core\Models\StockBalance;
 use Modules\Core\Models\Store;
 use Modules\Core\Services\StockService;
+use Modules\Core\Support\InventoryAbility;
 
 /** Physical stock count of one store: type what is on the shelf, only differences are posted. */
 class StockCountController
@@ -18,6 +19,8 @@ class StockCountController
 
     public function create(Request $request): Response
     {
+        abort_unless(InventoryAbility::canCount($request->user()), 403);
+
         $stores = Store::query()->visibleTo($request->user())->where('is_active', true)->with('building:id,name')->orderBy('name')->get();
         $store = $stores->firstWhere('id', $request->integer('store_id')) ?? $stores->first();
 
@@ -41,6 +44,8 @@ class StockCountController
 
     public function store(Request $request): RedirectResponse
     {
+        abort_unless(InventoryAbility::canCount($request->user()), 403);
+
         $data = $request->validate([
             'store_id' => ['required', 'integer', 'exists:core_stores,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
@@ -54,6 +59,6 @@ class StockCountController
 
         return $doc
             ? redirect()->route('core.inventory.documents.show', $doc)->with('success', "{$doc->doc_no} - stock corrected.")
-            : redirect()->route('core.inventory.index')->with('success', 'Count matches the books. Nothing to correct.');
+            : redirect()->route(InventoryAbility::homeRoute($request->user()))->with('success', 'Count matches the books. Nothing to correct.');
     }
 }

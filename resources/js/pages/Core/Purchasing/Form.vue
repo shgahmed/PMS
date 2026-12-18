@@ -18,8 +18,7 @@ interface Line {
 }
 
 const props = defineProps<{
-    order: { id: number; po_no: string; vendor_id: number; store_id: number; order_date: string; expected_on: string | null; terms: string | null; notes: string | null; lines: Line[] } | null;
-    vendors: { id: number; name: string }[];
+    order: { id: number; po_no: string; vendor_id: number | null; store_id: number; order_date: string; expected_on: string | null; terms: string | null; notes: string | null; lines: Line[] } | null;
     stores: { id: number; name: string; building: string | null }[];
     items: { id: number; code: string | null; name: string; unit: string; unit_cost: number }[];
     today: string;
@@ -34,7 +33,6 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 const form = useForm({
-    vendor_id: (o?.vendor_id ?? '') as number | string,
     store_id: (o?.store_id ?? (props.stores.length === 1 ? props.stores[0].id : '')) as number | string,
     order_date: o?.order_date ?? props.today,
     expected_on: o?.expected_on ?? '',
@@ -68,10 +66,7 @@ const lineError = (i: number, k: string) => (form.errors as Record<string, strin
 
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <Card>
-                    <CardContent class="grid gap-3 pt-6 md:grid-cols-4">
-                        <FormField :label="t('contracts.vendor')" for="p_vendor" :error="form.errors.vendor_id">
-                            <FormSelect id="p_vendor" v-model="form.vendor_id" :placeholder="t('common.select')" required><option v-for="v in vendors" :key="v.id" :value="v.id">{{ v.name }}</option></FormSelect>
-                        </FormField>
+                    <CardContent class="grid gap-3 pt-6 md:grid-cols-3">
                         <FormField :label="t('po.deliver_to')" for="p_store" :error="form.errors.store_id">
                             <FormSelect id="p_store" v-model="form.store_id" :placeholder="t('common.select')" required><option v-for="s in stores" :key="s.id" :value="s.id">{{ s.name }}</option></FormSelect>
                         </FormField>

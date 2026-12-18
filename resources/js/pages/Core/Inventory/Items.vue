@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
-import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
+import InventoryMasterButtons from '@/components/inventory/InventoryMasterButtons.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,7 +35,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
-    { title: t('nav.core.inventory'), href: '/inventory' },
+    { title: t('nav.admin.master_data'), href: '/admin/master-data' },
     { title: t('inventory.items'), href: '#' },
 ]);
 
@@ -77,8 +77,11 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
-            <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
-            <InventoryTabs active="items" />
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
+                <Button as-child variant="outline"><Link :href="route('core.inventory.index')">{{ t('inventory.stock') }}</Link></Button>
+            </div>
+            <InventoryMasterButtons active="items" />
 
             <Card>
                 <CardHeader><CardTitle>{{ editingId ? t('common.edit') : t('inventory.add_item') }}</CardTitle></CardHeader>

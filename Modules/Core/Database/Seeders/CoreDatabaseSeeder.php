@@ -15,5 +15,6 @@ class CoreDatabaseSeeder extends Seeder
 
         $this->call(RolePermissionSeeder::class);
         $this->call(ExpenseCategorySeeder::class);
+        $this->call(MasterDataSeeder::class);
     }
 }

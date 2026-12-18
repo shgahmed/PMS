@@ -94,6 +94,25 @@ class PropertyCrudTest extends TestCase
         $this->actingAs($owner)->delete("/rental/units/{$unit->id}")->assertSessionHas('error');
     }
 
+    public function test_tenant_and_unit_show_hubs_open(): void
+    {
+        $owner = $this->user('owner');
+        $building = $this->makeBuilding();
+        $owner->buildings()->attach($building->id);
+        $floor = Floor::create(['building_id' => $building->id, 'level_no' => 0, 'name' => 'Ground']);
+        $unit = Unit::create([
+            'building_id' => $building->id, 'floor_id' => $floor->id, 'unit_no' => 'A1',
+            'type' => 'flat', 'category' => 'residential', 'base_rent' => 10000, 'service_charge' => 500,
+            'furnishing' => 'unfurnished', 'status' => 'vacant',
+        ]);
+        $tenant = Tenant::create(['name' => 'Hub Tenant', 'phone' => '01719998877', 'type' => 'family']);
+
+        $this->actingAs($owner)->get(route('rental.units.show', $unit))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Rental/Units/Show')->where('unit.unit_no', 'A1'));
+        $this->actingAs($owner)->get(route('rental.tenants.show', $tenant))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Rental/Tenants/Show')->where('tenant.name', 'Hub Tenant'));
+    }
+
     public function test_unit_category_decides_type_and_details(): void
     {
         $owner = $this->user('owner');

@@ -77,6 +77,12 @@ class ControlController extends Controller
                     'status' => $e->status, 'hours' => (float) $e->usages()->sum('hours'),
                 ])->values();
             $payload['rent_cost'] = $this->control->equipmentCost($project);
+            $payload['rent_settlements'] = $this->control->rentSettlements($project);
+            $payload['default_fuel_rate'] = $this->control->defaultFuelRate();
+            $payload['payment_methods'] = array_values(array_filter(
+                \Modules\Core\Models\Expense::METHODS,
+                fn (string $m) => $m !== 'petty_cash',
+            ));
         } elseif ($tab === 'vo') {
             $payload['categories'] = ExpenseCategory::query()->where('module', 'construction')->where('is_active', true)->orderBy('name')->get(['id', 'name']);
             $payload['workOrders'] = WorkOrder::query()->where('project_id', $project->id)->whereNotIn('status', ['draft', 'cancelled', 'rejected'])->orderByDesc('id')->limit(100)->get(['id', 'wo_no', 'title']);
@@ -183,6 +189,26 @@ class ControlController extends Controller
         $this->control->logUsage($equipment, $data, $request->user());
 
         return back()->with('success', 'Usage logged.');
+    }
+
+    public function settleRent(Request $request, Project $project): RedirectResponse
+    {
+        $project = $this->visible($request, $project);
+        $methods = array_values(array_filter(
+            \Modules\Core\Models\Expense::METHODS,
+            fn (string $m) => $m !== 'petty_cash',
+        ));
+        $data = $request->validate([
+            'period_from' => ['required', 'date'],
+            'period_to' => ['required', 'date', 'after_or_equal:period_from', 'before_or_equal:today'],
+            'payment_method' => ['required', Rule::in($methods)],
+            'fuel_rate' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        $this->control->settleEquipmentRent($project, $data, $request->user());
+
+        return redirect()->route('construction.projects.control', [$project, 'tab' => 'equipment'])
+            ->with('success', 'Equipment rent posted to expenses.');
     }
 
     public function storeVo(Request $request, Project $project): RedirectResponse

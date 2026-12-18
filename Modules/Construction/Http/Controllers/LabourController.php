@@ -194,7 +194,7 @@ class LabourController extends Controller
     {
         $project = $this->visible($request, $project);
         abort_unless($payment->project_id === $project->id, 404);
-        $this->labour->cancelPayment($payment);
+        $this->labour->cancelPayment($payment, $request->user());
 
         return redirect()->route('construction.projects.labour', $project)->with('success', 'Wage sheet cancelled.');
     }

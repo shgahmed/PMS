@@ -29,7 +29,8 @@ class DemoDataSeederTest extends TestCase
         $this->assertSame(4, Asset::count());
         $this->assertSame(4, VendorContract::count());
         $this->assertSame(3, Complaint::count());
-        $this->assertSame(1, Approval::where('status', 'pending')->count());
+        // Demo inbox: big expense + big PO + construction waiting requisition.
+        $this->assertSame(3, Approval::where('status', 'pending')->count());
         $this->assertSame(2, PurchaseOrder::count());
 
         $leases = Lease::count();

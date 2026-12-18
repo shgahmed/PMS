@@ -116,7 +116,7 @@ const remove = (id: number) => {
                         </thead>
                         <tbody>
                             <tr v-for="u in units.data" :key="u.id" class="border-b last:border-0 hover:bg-muted/30">
-                                <td class="px-4 py-2 font-medium">{{ u.unit_no }}</td>
+                                <td class="px-4 py-2 font-medium"><Link :href="route('rental.units.show', u.id)" class="hover:underline">{{ u.unit_no }}</Link></td>
                                 <td class="px-4 py-2">{{ u.building }}</td>
                                 <td class="px-4 py-2">{{ u.floor }}</td>
                                 <td class="px-4 py-2">

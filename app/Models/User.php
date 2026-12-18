@@ -41,7 +41,37 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'avatar_path',
+        'signature_path',
     ];
+
+    /** @var list<string> */
+    protected $appends = [
+        'avatar',
+    ];
+
+    /** Public URL for the profile picture (menu bar / user list). */
+    public function getAvatarAttribute(): ?string
+    {
+        $path = $this->attributes['avatar_path'] ?? null;
+        if (! $path) {
+            return null;
+        }
+
+        $v = substr(sha1($path), 0, 8);
+
+        // Preferred: public disk (works in <img> without an auth cookie).
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+            return \Illuminate\Support\Facades\Storage::disk('public')->url($path).'?v='.$v;
+        }
+
+        // Legacy private uploads still served via authenticated route.
+        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+            return route('admin.users.avatar', $this->id).'?v='.$v;
+        }
+
+        return null;
+    }
 
     /** Buildings this user is explicitly allowed to see (owner / GM see all). */
     public function buildings(): \Illuminate\Database\Eloquent\Relations\BelongsToMany

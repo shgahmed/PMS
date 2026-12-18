@@ -10,11 +10,13 @@ use Modules\Construction\Models\BudgetLine;
 use Modules\Construction\Models\BudgetTransfer;
 use Modules\Construction\Models\Project;
 use Modules\Construction\Models\WorkOrder;
+use Modules\Core\Models\Approval;
 use Modules\Core\Models\Expense;
 use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\PurchaseOrderLine;
 use Modules\Core\Models\VendorBill;
+use Modules\Core\Services\ApprovalService;
 
 /**
  * The money plan of a project and how it is going.
@@ -26,7 +28,12 @@ use Modules\Core\Models\VendorBill;
  */
 class BudgetService
 {
-    public function __construct(private readonly BoqService $boq, private readonly WorkOrderService $orders, private readonly LabourService $labour) {}
+    public function __construct(
+        private readonly BoqService $boq,
+        private readonly WorkOrderService $orders,
+        private readonly LabourService $labour,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     public function find(Project $project): ?Budget
     {
@@ -146,6 +153,42 @@ class BudgetService
 
             $budget->update(['status' => 'approved', 'approved_by' => $actor->id, 'approved_at' => now()]);
             $project->update(['budget_total' => $budget->total]);
+            $this->approvals->cancelFor($budget);
+
+            return $budget->refresh();
+        });
+    }
+
+    /** Send a draft budget to the Approvals inbox (auto-approves when the actor may approve budgets). */
+    public function submitForApproval(Project $project, User $actor): Budget
+    {
+        $this->assertOpen($project);
+
+        return DB::transaction(function () use ($project, $actor) {
+            $budget = Budget::query()->where('project_id', $project->id)->lockForUpdate()->first();
+            if (! $budget) {
+                throw ValidationException::withMessages(['budget' => 'There is no budget to approve yet.']);
+            }
+            $this->assertDraft($budget);
+            $this->retotal($budget);
+            if ((float) $budget->total <= 0) {
+                throw ValidationException::withMessages(['budget' => 'The budget is empty.']);
+            }
+
+            $approval = $this->approvals->submit(
+                $budget,
+                'budget',
+                'Budget · '.$project->name,
+                (float) $budget->total,
+                $project->building_id,
+                $actor,
+                0,
+                'construction.budget.approve',
+            );
+
+            if ($approval->status === 'approved') {
+                return $this->approve($project, $actor);
+            }
 
             return $budget->refresh();
         });
@@ -182,10 +225,27 @@ class BudgetService
             }
             $this->assertTransfer($project, $budget, $from, $to, $amount);
 
-            return BudgetTransfer::create([
+            $transfer = BudgetTransfer::create([
                 'budget_id' => $budget->id, 'from_category_id' => $from, 'to_category_id' => $to, 'amount' => round($amount, 2),
                 'reason' => $reason, 'requested_by' => $actor->id,
             ]);
+
+            $approval = $this->approvals->submit(
+                $transfer,
+                'budget_transfer',
+                'Budget transfer · '.$project->name.' · Tk '.number_format($amount, 2),
+                (float) $amount,
+                $project->building_id,
+                $actor,
+                0,
+                'construction.budget.approve',
+            );
+
+            if ($approval->status === 'approved') {
+                return $this->decide($project, $transfer, true, null, $actor);
+            }
+
+            return $transfer->refresh();
         });
     }
 
@@ -202,6 +262,13 @@ class BudgetService
             }
             if (! $budget->isApproved()) {
                 throw ValidationException::withMessages(['budget' => 'The budget is not approved.']);
+            }
+            // Pending inbox steps must go through ApprovalService (self-approve + person chain).
+            if (Approval::query()->where('subject_type', $transfer->getMorphClass())
+                ->where('subject_id', $transfer->getKey())->where('status', 'pending')->exists()) {
+                throw ValidationException::withMessages([
+                    'transfer' => 'This transfer is waiting in Approvals. Decide it there so the approval chain is kept.',
+                ]);
             }
 
             if ($approve) {
@@ -222,9 +289,65 @@ class BudgetService
             $transfer->update([
                 'status' => $approve ? 'approved' : 'rejected', 'decided_by' => $actor->id, 'decided_at' => now(), 'decision_note' => $note,
             ]);
+            $this->approvals->cancelFor($transfer);
 
             return $transfer->refresh();
         });
+    }
+
+    /** Approvals inbox decided a construction budget or transfer. */
+    public function onDecided(Approval $approval): void
+    {
+        if ($approval->type === 'budget') {
+            $budget = Budget::query()->with('project')->find($approval->subject_id);
+            if (! $budget || ! $budget->project || $budget->status !== 'draft') {
+                return;
+            }
+            $by = User::query()->find($approval->decided_by);
+            if (! $by) {
+                return;
+            }
+            if ($approval->status === 'approved') {
+                $this->approve($budget->project, $by);
+            }
+
+            return;
+        }
+
+        if ($approval->type !== 'budget_transfer') {
+            return;
+        }
+
+        $transfer = BudgetTransfer::query()->with('budget.project')->find($approval->subject_id);
+        if (! $transfer || $transfer->status !== 'pending' || ! $transfer->budget?->project) {
+            return;
+        }
+        $by = User::query()->find($approval->decided_by);
+        if (! $by) {
+            return;
+        }
+
+        $this->decide($transfer->budget->project, $transfer, $approval->status === 'approved', $approval->note, $by);
+    }
+
+    /** Final-chain unapprove for construction budget / transfer. */
+    public function onUnapproved(Approval $approval): void
+    {
+        if ($approval->type === 'budget') {
+            $budget = Budget::query()->with('project')->find($approval->subject_id);
+            $actor = User::query()->find($approval->requested_by) ?? auth()->user();
+            if ($budget?->project && $budget->status === 'approved' && $actor) {
+                $this->reopen($budget->project, $actor);
+            }
+
+            return;
+        }
+
+        if ($approval->type === 'budget_transfer') {
+            throw ValidationException::withMessages([
+                'status' => 'An approved budget transfer cannot be unapproved. Submit a reverse transfer instead.',
+            ]);
+        }
     }
 
     private function assertTransfer(Project $project, Budget $budget, int $from, int $to, float $amount): void

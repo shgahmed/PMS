@@ -3,14 +3,22 @@
 namespace Modules\Construction\Models;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Construction\Database\Factories\SnagFactory;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Support\Auditable;
 
 class Snag extends Model
 {
-    use Auditable;
+    /** @use HasFactory<SnagFactory> */
+    use Auditable, HasFactory;
+
+    protected static function newFactory(): SnagFactory
+    {
+        return SnagFactory::new();
+    }
 
     public const STATUSES = ['open', 'fixed', 'verified', 'closed'];
 

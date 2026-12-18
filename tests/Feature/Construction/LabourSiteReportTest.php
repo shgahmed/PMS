@@ -19,7 +19,7 @@ use Modules\Core\Models\Expense;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Construction sprint 4.5: site labour, daily reports and the construction dashboard. */
+/** Site labour, daily reports and the construction dashboard. */
 class LabourSiteReportTest extends TestCase
 {
     use RefreshDatabase;
@@ -228,7 +228,15 @@ class LabourSiteReportTest extends TestCase
         $this->actingAs($this->pm)->get(route('construction.projects.reports', [$this->project, 'tab' => 'labour']))->assertOk();
         $this->actingAs($this->pm)->get(route('construction.labour.index'))->assertOk();
         $this->actingAs($this->pm)->get(route('construction.site_reports.index'))->assertOk();
+        $this->actingAs($this->pm)->get(route('construction.reports.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Construction/Reports/Index')->has('projects'));
         $this->actingAs($this->foreman)->get(route('construction.projects.labour', $this->project))->assertOk();
+
+        $accountant = tap(User::factory()->create(), fn ($u) => $u->assignRole('accountant'));
+        $accountant->buildings()->attach($this->project->building_id);
+        $this->actingAs($accountant)->get(route('construction.reports.index'))->assertOk();
+        $this->actingAs($accountant)->get(route('construction.projects.reports', [$this->project, 'tab' => 'budget']))->assertOk();
+        $this->actingAs($this->foreman)->get(route('construction.projects.reports', $this->project))->assertForbidden();
     }
 
     public function test_a_stranger_does_not_see_the_project_labour_or_reports(): void

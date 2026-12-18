@@ -18,17 +18,22 @@ use Modules\Construction\Models\Project;
 use Modules\Construction\Models\Quotation;
 use Modules\Construction\Models\Requisition;
 use Modules\Construction\Services\MaterialService;
+use Modules\Core\Models\Approval;
 use Modules\Core\Models\Item;
 use Modules\Core\Models\PurchaseOrder;
 use Modules\Core\Models\Store;
 use Modules\Core\Models\Vendor;
 use Modules\Core\Models\VendorBill;
+use Modules\Core\Services\ApprovalService;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Site material of a project: requisitions, quotations, purchase orders, deliveries (GRN) and issues. */
 class MaterialController extends Controller
 {
-    public function __construct(private readonly MaterialService $materials) {}
+    public function __construct(
+        private readonly MaterialService $materials,
+        private readonly ApprovalService $approvals,
+    ) {}
 
     /** All projects with what is waiting. */
     public function index(Request $request): Response
@@ -232,9 +237,20 @@ class MaterialController extends Controller
     {
         $this->owned($this->visible($request, $project), $requisition);
         $data = $request->validate(['decision' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:250']]);
-        $this->materials->decide($requisition, $data['decision'] === 'approve', $data['note'] ?? null, $request->user());
+        $approve = $data['decision'] === 'approve';
+        $pending = Approval::query()
+            ->where('subject_type', $requisition->getMorphClass())
+            ->where('subject_id', $requisition->getKey())
+            ->where('status', 'pending')
+            ->orderBy('step')
+            ->first();
+        if ($pending) {
+            $this->approvals->decide($pending, $approve, $request->user(), $data['note'] ?? null);
+        } else {
+            $this->materials->decide($requisition, $approve, $data['note'] ?? null, $request->user());
+        }
 
-        return back()->with('success', $data['decision'] === 'approve' ? 'Requisition approved.' : 'Requisition rejected.');
+        return back()->with('success', $approve ? 'Requisition approved.' : 'Requisition rejected.');
     }
 
     public function cancelRequisition(Request $request, Project $project, Requisition $requisition): RedirectResponse

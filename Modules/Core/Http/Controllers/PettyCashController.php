@@ -100,24 +100,28 @@ class PettyCashController
         ]);
     }
 
-    /** Top up the float ("replenish") after the holder has spent from it. */
+    /** Top up the float ("replenish") after the holder has spent from it — waits for Approvals unless the user may approve. */
     public function replenish(Request $request, int $account): RedirectResponse
     {
         $acc = $this->account($request, $account);
         $data = $this->validatedTxn($request);
-        $this->petty->deposit($acc, 'replenish', $data['amount'], $data['date'], $data['note'] ?? null, $request->user());
+        $result = $this->petty->requestDeposit($acc, 'replenish', $data['amount'], $data['date'], $data['note'] ?? null, $request->user());
 
-        return back()->with('success', 'Petty cash replenished.');
+        return back()->with('success', $result['approval']->status === 'approved'
+            ? 'Petty cash replenished.'
+            : 'Replenish sent for approval.');
     }
 
-    /** Holder gives unused cash back. */
+    /** Holder gives unused cash back — waits for Approvals unless the user may approve. */
     public function returnCash(Request $request, int $account): RedirectResponse
     {
         $acc = $this->account($request, $account);
         $data = $this->validatedTxn($request);
-        $this->petty->returnCash($acc, $data['amount'], $data['date'], $data['note'] ?? null, $request->user());
+        $result = $this->petty->returnCash($acc, $data['amount'], $data['date'], $data['note'] ?? null, $request->user());
 
-        return back()->with('success', 'Cash returned.');
+        return back()->with('success', $result['approval']->status === 'approved'
+            ? 'Cash returned.'
+            : 'Return sent for approval.');
     }
 
     public function toggle(Request $request, int $account): RedirectResponse

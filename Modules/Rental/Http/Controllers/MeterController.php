@@ -8,6 +8,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Models\MasterItem;
+use Modules\Core\Services\MasterDataService;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\Meter;
 use Modules\Rental\Models\Unit;
@@ -16,6 +18,8 @@ use Modules\Rental\Models\Unit;
 class MeterController
 {
     use ScopesBuildings;
+
+    public function __construct(private readonly MasterDataService $master) {}
 
     private function find(Request $request, Meter $meter): Meter
     {
@@ -44,7 +48,7 @@ class MeterController
             'meters' => $meters,
             'filters' => $request->only('building_id', 'type'),
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'types' => Meter::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_METER_TYPE),
         ]);
     }
 
@@ -108,7 +112,7 @@ class MeterController
         return [
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'units' => Unit::query()->inBuildings($ids)->orderBy('unit_no')->get(['id', 'building_id', 'unit_no']),
-            'types' => Meter::TYPES,
+            'types' => $this->master->codes(MasterItem::TYPE_METER_TYPE),
         ];
     }
 
@@ -118,7 +122,7 @@ class MeterController
         $data = $request->validate([
             'building_id' => ['required', 'integer'],
             'unit_id' => ['nullable', 'integer'],
-            'type' => ['required', Rule::in(Meter::TYPES)],
+            'type' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_METER_TYPE))],
             'name' => ['nullable', 'string', 'max:100'],
             'meter_no' => ['required', 'string', 'max:40', Rule::unique('rental_meters')->where(fn ($q) => $q->where('building_id', $request->input('building_id'))->where('type', $request->input('type')))->ignore($meter?->id)],
             'is_main' => ['required', 'boolean'],

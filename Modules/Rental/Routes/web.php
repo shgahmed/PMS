@@ -24,7 +24,7 @@ use Modules\Rental\Http\Controllers\TenantDocumentController;
 use Modules\Rental\Http\Controllers\UnitController;
 
 Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.')->group(function () {
-    // ---- Real screens (Phase 1 / Sprint 1.2) ------------------------------
+    // ---- Rental screens --------------------------------------------------
     // "manage" routes are registered first so /create is not captured by /{id}.
     Route::resource('buildings', BuildingController::class)
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
@@ -49,14 +49,14 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
         ->middleware('can:rental.units.manage');
     Route::resource('units', UnitController::class)
-        ->only(['index'])
+        ->only(['index', 'show'])
         ->middleware('can:rental.units.view');
 
     Route::resource('tenants', TenantController::class)
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
         ->middleware('can:rental.tenants.manage');
     Route::resource('tenants', TenantController::class)
-        ->only(['index'])
+        ->only(['index', 'show'])
         ->middleware('can:rental.tenants.view');
 
     // A tenant's papers (NID copy, photo, agreement ...)
@@ -77,6 +77,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         Route::post('leases/{lease}/notice', [LeaseController::class, 'notice'])->name('leases.notice');
         Route::delete('leases/{lease}/notice', [LeaseController::class, 'cancelNotice'])->name('leases.notice.cancel');
         Route::post('leases/{lease}/rent', [LeaseController::class, 'changeRent'])->name('leases.rent');
+        Route::put('leases/{lease}/terms', [LeaseController::class, 'updateTerms'])->name('leases.terms');
         Route::get('leases/{lease}/move-out', [LeaseController::class, 'moveOut'])->name('leases.move-out');
         Route::post('leases/{lease}/settle', [LeaseController::class, 'settle'])->name('leases.settle');
         Route::resource('leases', LeaseController::class)->only(['create', 'store']);

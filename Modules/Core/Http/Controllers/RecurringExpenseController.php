@@ -13,8 +13,10 @@ use Inertia\Response;
 use Modules\Core\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Core\Models\Building;
 use Modules\Core\Models\ExpenseCategory;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\RecurringExpense;
 use Modules\Core\Models\Vendor;
+use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\RecurringExpenseService;
 
 /** Standing orders for expenses. Same people as those who approve expenses. */
@@ -22,7 +24,10 @@ class RecurringExpenseController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly RecurringExpenseService $service) {}
+    public function __construct(
+        private readonly RecurringExpenseService $service,
+        private readonly MasterDataService $master,
+    ) {}
 
     /** Templates of the user's buildings (head-office ones only for owner / GM). */
     private function visible(Request $request): Builder
@@ -151,6 +156,16 @@ class RecurringExpenseController
         return redirect()->route('core.recurring.index')->with('success', 'Deleted. The expenses it already made are kept.');
     }
 
+    /** @return list<string> */
+    private function expensePaymentMethods(bool $forRecurring = false): array
+    {
+        $methods = $this->master->codes(MasterItem::TYPE_EXPENSE_PAYMENT_METHOD);
+
+        return $forRecurring
+            ? array_values(array_filter($methods, fn (string $m) => $m !== 'petty_cash'))
+            : $methods;
+    }
+
     /** @return array<string, mixed> */
     private function options(Request $request): array
     {
@@ -158,7 +173,7 @@ class RecurringExpenseController
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'categories' => ExpenseCategory::available()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_bn', 'type']),
             'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'methods' => RecurringExpense::METHODS,
+            'methods' => $this->expensePaymentMethods(forRecurring: true),
             'frequencies' => array_keys(RecurringExpense::FREQUENCIES),
             'seesAll' => Building::seesAll($request->user()),
             'today' => today()->toDateString(),
@@ -174,7 +189,7 @@ class RecurringExpenseController
             'vendor_id' => ['nullable', Rule::exists('core_vendors', 'id')->whereNull('deleted_at')],
             'description' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'payment_method' => ['required', Rule::in(RecurringExpense::METHODS)],
+            'payment_method' => ['required', Rule::in($this->expensePaymentMethods(forRecurring: true))],
             'frequency' => ['required', Rule::in(array_keys(RecurringExpense::FREQUENCIES))],
             'day_of_month' => ['required', 'integer', 'between:1,31'],
             'start_on' => ['required', 'date', $existing && $existing->last_generated_on ? 'nullable' : 'after_or_equal:today'],

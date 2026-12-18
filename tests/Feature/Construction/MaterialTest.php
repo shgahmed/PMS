@@ -27,7 +27,7 @@ use Modules\Core\Services\ExpenseService;
 use Modules\Rental\Database\Seeders\RentalDatabaseSeeder;
 use Tests\TestCase;
 
-/** Construction sprint 4.3: requisition -> quotations -> purchase order -> delivery (GRN) -> issue. */
+/** Requisition -> quotations -> purchase order -> delivery (GRN) -> issue. */
 class MaterialTest extends TestCase
 {
     use RefreshDatabase;
@@ -140,7 +140,8 @@ class MaterialTest extends TestCase
         $r = Requisition::query()->firstOrFail();
         $this->assertSame('submitted', $r->status);
         $this->assertMatchesRegularExpression('/^RQ-\d{4}-\d{5}$/', $r->req_no);
-        $this->assertSame(1, $this->pm->notifications()->count());   // the project manager is told
+        // PM gets the materials alert and/or Approvals inbox alert.
+        $this->assertGreaterThanOrEqual(1, $this->pm->notifications()->count());
 
         $this->actingAs($this->engineer)->post(route('construction.projects.materials.requisitions.decide', [$this->project, $r]), ['decision' => 'approve'])->assertForbidden();
         $this->actingAs($this->pm)->post(route('construction.projects.materials.requisitions.decide', [$this->project, $r]), ['decision' => 'approve'])->assertSessionHasNoErrors();

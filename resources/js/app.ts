@@ -8,10 +8,10 @@ import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import { initializeTheme } from './composables/useAppearance';
 import { i18n, setI18nLocale } from './i18n';
 
-const appName = import.meta.env.VITE_APP_NAME || 'PMS';
+const appBrand = 'PMS - Elegant Properties';
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: (title) => (title ? `${appBrand} · ${title}` : appBrand),
     resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue')),
     setup({ el, App, props, plugin }) {
         setI18nLocale((props.initialPage.props.locale as string) || 'bn');

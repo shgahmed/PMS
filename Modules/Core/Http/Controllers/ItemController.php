@@ -8,11 +8,15 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\Item;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\StockDocLine;
+use Modules\Core\Services\MasterDataService;
 
 /** The item catalogue. */
 class ItemController
 {
+    public function __construct(private readonly MasterDataService $master) {}
+
     public function index(Request $request): Response
     {
         $items = Item::query()
@@ -30,7 +34,7 @@ class ItemController
         return Inertia::render('Core/Inventory/Items', [
             'items' => $items,
             'filters' => $request->only('search', 'category'),
-            'units' => Item::UNITS,
+            'units' => $this->master->codes(MasterItem::TYPE_INVENTORY_UNIT),
             'categories' => Item::query()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
@@ -70,7 +74,7 @@ class ItemController
             'code' => ['nullable', 'string', 'max:40', Rule::unique('core_items', 'code')->ignore($item?->id)],
             'name' => ['required', 'string', 'max:150'],
             'category' => ['nullable', 'string', 'max:60'],
-            'unit' => ['required', Rule::in(Item::UNITS)],
+            'unit' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_INVENTORY_UNIT))],
             'min_stock' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'unit_cost' => ['required', 'numeric', 'min:0', 'max:99999999'],
             'is_active' => ['required', 'boolean'],

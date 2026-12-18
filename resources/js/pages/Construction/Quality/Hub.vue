@@ -45,6 +45,26 @@ const saveInsp = () => inspForm.post(route('construction.projects.quality.inspec
     preserveScroll: true, onSuccess: () => inspForm.reset('floor_label', 'remark'),
 });
 
+const editInspId = ref<number | null>(null);
+const editForm = useForm({ type: 'pre_pour', floor_label: '', date: props.today, remark: '' });
+const openEdit = (insp: any) => {
+    if (editInspId.value === insp.id) {
+        editInspId.value = null;
+        return;
+    }
+    editForm.type = insp.type;
+    editForm.floor_label = insp.floor ?? '';
+    editForm.date = insp.date;
+    editForm.remark = insp.remark ?? '';
+    editInspId.value = insp.id;
+    activeInsp.value = null;
+};
+const saveEdit = (id: number) => editForm.put(route('construction.projects.quality.inspections.update', [props.project.id, id]), {
+    preserveScroll: true, onSuccess: () => (editInspId.value = null),
+});
+const cancelInsp = (id: number) => confirm(t('qc.confirm_cancel_inspection'))
+    && router.post(route('construction.projects.quality.inspections.cancel', [props.project.id, id]), {}, { preserveScroll: true });
+
 const activeInsp = ref<number | null>(null);
 const completeData = reactive<Record<number, { result: string; remark: string; checklist: { key: string; ok: boolean; note: string }[]; ncr_description: string; severity: string; photo: File | null }>>({});
 const openComplete = (insp: any) => {
@@ -58,6 +78,7 @@ const openComplete = (insp: any) => {
             photo: null,
         };
     }
+    editInspId.value = null;
     activeInsp.value = activeInsp.value === insp.id ? null : insp.id;
 };
 const completeBusy = ref(false);
@@ -155,9 +176,20 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                                     <div class="font-medium">{{ t(`qc.insp_types.${insp.type}`) }} <span v-if="insp.floor" class="text-muted-foreground">· {{ insp.floor }}</span></div>
                                     <div class="text-xs text-muted-foreground">{{ insp.date }} · {{ insp.inspector }} · {{ t(`qc.results.${insp.result}`) }}</div>
                                 </div>
-                                <div class="flex gap-1">
+                                <div class="flex flex-wrap gap-1">
                                     <Button v-if="canApprove && insp.needs_approval" size="sm" @click="approveInsp(insp.id)">{{ t('qc.sign_off') }}</Button>
                                     <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="outline" @click="openComplete(insp)">{{ t('qc.record') }}</Button>
+                                    <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="outline" @click="openEdit(insp)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="ghost" @click="cancelInsp(insp.id)">{{ t('qc.cancel_inspection') }}</Button>
+                                </div>
+                            </div>
+                            <div v-if="editInspId === insp.id" class="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-4">
+                                <FormField :label="t('qc.type')"><FormSelect v-model="editForm.type"><option v-for="x in types" :key="x" :value="x">{{ t(`qc.insp_types.${x}`) }}</option></FormSelect></FormField>
+                                <FormField :label="t('qc.floor')"><Input v-model="editForm.floor_label" /></FormField>
+                                <FormField :label="t('qc.date')"><Input type="date" :max="today" v-model="editForm.date" /></FormField>
+                                <div class="flex items-end gap-2">
+                                    <Button size="sm" :disabled="editForm.processing" @click="saveEdit(insp.id)">{{ t('common.save') }}</Button>
+                                    <Button size="sm" variant="outline" @click="editInspId = null">{{ t('common.cancel') }}</Button>
                                 </div>
                             </div>
                             <div v-if="activeInsp === insp.id && completeData[insp.id]" class="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-2">

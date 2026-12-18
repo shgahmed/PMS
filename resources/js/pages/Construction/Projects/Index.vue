@@ -117,7 +117,12 @@ const badge = (s: string) =>
                                     <Button as-child size="sm" variant="outline"><Link :href="route('construction.projects.schedule', r.id)">{{ t('cons.schedule') }}</Link></Button>
                                 </td>
                             </tr>
-                            <tr v-if="projects.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
+                            <tr v-if="projects.length === 0">
+                                <td colspan="7" class="px-4 py-10 text-center">
+                                    <p class="text-muted-foreground">{{ t('cons.empty') }}</p>
+                                    <Button v-if="canManage" as-child class="mt-3"><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
                 </CardContent>

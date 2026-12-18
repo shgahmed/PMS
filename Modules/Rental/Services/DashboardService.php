@@ -76,7 +76,9 @@ class DashboardService
             ],
             'complaints' => $can('rental.complaints.view') ? $this->complaints($ids) : null,
             'maintenance' => $can('rental.assets.view') ? $this->maintenance($ids) : null,
-            'approvals' => $can('core.approvals.decide') ? Approval::query()->visibleTo($user)->where('status', 'pending')->count() : null,
+            'approvals' => ($can('core.approvals.decide') || $can('core.expenses.approve') || $can('construction.materials.manage') || $can('construction.budget.approve'))
+                ? Approval::query()->visibleTo($user)->where('status', 'pending')->count()
+                : null,
             'contracts' => $can('core.vendors.manage') ? VendorContract::attentionFor($user) : null,
             'documents' => $can('core.vault.view') ? VaultDocument::attentionFor($user) : null,
             'lowStock' => $can('core.inventory.manage') ? $this->lowStock($user) : null,

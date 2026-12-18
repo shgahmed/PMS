@@ -49,6 +49,24 @@ class WorkOrderController extends Controller
         ]);
     }
 
+    /** Pick a project to open its contractor ledger. */
+    public function ledgers(Request $request): Response
+    {
+        $projects = Project::query()->visibleTo($request->user())->orderBy('name')->limit(300)->get();
+
+        return Inertia::render('Construction/WorkOrders/Ledgers', [
+            'projects' => $projects->map(function (Project $p) {
+                $active = WorkOrder::query()->where('project_id', $p->id)->whereNotIn('status', ['draft', 'rejected', 'cancelled']);
+
+                return [
+                    'id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'status' => $p->status,
+                    'orders' => (clone $active)->count(),
+                    'contractors' => (clone $active)->whereNotNull('vendor_id')->pluck('vendor_id')->unique()->count(),
+                ];
+            })->values(),
+        ]);
+    }
+
     /** What we owe each contractor of a project. */
     public function ledger(Request $request, Project $project): Response
     {
