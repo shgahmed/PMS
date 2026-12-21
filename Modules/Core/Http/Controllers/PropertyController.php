@@ -46,11 +46,19 @@ class PropertyController extends Controller
             'counts' => collect($categories)->mapWithKeys(fn ($c) => [$c['code'] => (int) ($counts[$c['code']] ?? 0)]),
             'filters' => ['kind' => $filters['kind'] ?? '', 'q' => $filters['q'] ?? ''],
             'canManage' => $request->user()->can('core.properties.manage'),
+            'canAdd' => [
+                'building' => $request->user()->can('core.properties.add_building'),
+                'land' => $request->user()->can('core.properties.add_land'),
+                'vehicle' => $request->user()->can('core.properties.add_vehicle'),
+                'other' => $request->user()->can('core.properties.add_other'),
+            ],
         ]);
     }
 
     public function create(Request $request): Response|RedirectResponse
     {
+        $this->authorizeAdd($request, (string) $request->query('kind', 'land'));
+
         $kinds = $this->master->codes(MasterItem::TYPE_PROPERTY_CATEGORY);
         $kind = $request->query('kind', 'land');
         if (! in_array($kind, $kinds, true)) {
@@ -78,6 +86,7 @@ class PropertyController extends Controller
             return redirect()->route('rental.buildings.create');
         }
 
+        $this->authorizeAdd($request, $kind);
         $detail = $this->detailFrom($request, $kind);
         $property = $this->properties->create($data + ['kind' => $kind], $detail, $request->user());
 
@@ -189,6 +198,19 @@ class PropertyController extends Controller
         $this->properties->delete($property);
 
         return redirect()->route('core.properties.index')->with('success', 'Property deleted.');
+    }
+
+    /** Button permission for adding one kind of property. Custom categories use add_other. */
+    private function authorizeAdd(Request $request, string $kind): void
+    {
+        $permission = match ($kind) {
+            'building' => 'core.properties.add_building',
+            'land' => 'core.properties.add_land',
+            'vehicle' => 'core.properties.add_vehicle',
+            default => 'core.properties.add_other',
+        };
+
+        abort_unless($request->user()->can($permission), 403);
     }
 
     private function visible(Request $request, Property $property): void

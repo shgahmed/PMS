@@ -22,6 +22,11 @@ class BuildingController
 
     public function __construct(private readonly MasterDataService $master) {}
 
+    private function authorizeCreate(Request $request): void
+    {
+        abort_unless($request->user()->can('rental.buildings.manage') || $request->user()->can('core.properties.add_building'), 403);
+    }
+
     public function index(Request $request): Response
     {
         $buildings = $this->visibleBuildings($request)->orderBy('name')->get();
@@ -51,13 +56,17 @@ class BuildingController
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $this->authorizeCreate($request);
+
         return Inertia::render('Rental/Buildings/Form', ['building' => null, 'options' => $this->options()]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizeCreate($request);
+
         $data = $this->validated($request);
         $floorsCount = $data['floors_count'] ?? 0;
 

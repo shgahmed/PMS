@@ -15,6 +15,8 @@ use Spatie\Permission\PermissionRegistrar;
 /** Role-wise permissions: what each role may see and do. */
 class RoleController
 {
+    public function __construct(private readonly \Modules\Core\Services\AccessService $access) {}
+
     public function index(Request $request): Response
     {
         $owner = config('cpms.owner_role', 'owner');
@@ -22,17 +24,44 @@ class RoleController
         $userCounts = DB::table(config('permission.table_names.model_has_roles'))->selectRaw('role_id, count(*) as n')->groupBy('role_id')->pluck('n', 'role_id');
 
         return Inertia::render('Admin/Roles/Index', [
-            'roles' => Role::with('permissions:id,name')->orderBy('name')->get()->map(fn (Role $r) => [
-                'id' => $r->id,
-                'name' => $r->name,
-                'is_owner' => $r->name === $owner,
-                'is_system' => array_key_exists($r->name, $system),
-                'users_count' => (int) ($userCounts[$r->id] ?? 0),
-                'permissions' => $r->permissions->pluck('name')->sort()->values(),
-            ]),
+            'roles' => Role::with('permissions:id,name')->orderBy('name')->get()->map(function (Role $r) use ($owner, $system, $userCounts) {
+                $perms = $r->permissions->pluck('name')->sort()->values();
+                // Built-in role with nothing saved yet: show the catalog defaults so the screen is not empty.
+                if ($perms->isEmpty() && isset($system[$r->name])) {
+                    $perms = collect($system[$r->name])->sort()->values();
+                }
+
+                return [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'is_owner' => $r->name === $owner,
+                    'is_system' => array_key_exists($r->name, $system),
+                    'users_count' => (int) ($userCounts[$r->id] ?? 0),
+                    'permissions' => $perms->all(),
+                ];
+            }),
             'matrix' => PermissionCatalog::matrix(),
             // what the person looking at this screen may hand out
             'grantable' => $request->user()->hasRole($owner) ? PermissionCatalog::all() : array_values(array_filter(PermissionCatalog::all(), fn ($p) => $request->user()->can($p))),
+            'defaults' => collect(PermissionCatalog::roles())->map(fn ($perms) => array_values($perms))->all(),
+            'users' => $request->user()->can('core.users.manage')
+                ? \App\Models\User::query()->with(['roles:id,name', 'permissionOverrides'])->orderBy('name')->get()->map(function ($u) use ($request) {
+                    $overrides = $this->access->overrides($u);
+
+                    return [
+                        'id' => $u->id,
+                        'name' => $u->name,
+                        'email' => $u->email,
+                        'roles' => $u->getRoleNames()->values(),
+                        'is_owner' => $this->access->isOwner($u),
+                        'is_self' => $u->is($request->user()),
+                        'from_roles' => $this->access->rolePermissions($u),
+                        'allow' => array_keys(array_filter($overrides, fn ($e) => $e === \Modules\Core\Models\UserPermissionOverride::ALLOW)),
+                        'deny' => array_keys(array_filter($overrides, fn ($e) => $e === \Modules\Core\Models\UserPermissionOverride::DENY)),
+                    ];
+                })
+                : [],
+            'canUserPermissions' => $request->user()->can('core.users.manage'),
         ]);
     }
 
@@ -48,10 +77,14 @@ class RoleController
         $role = Role::create(['name' => $data['name'], 'guard_name' => 'web']);
 
         if (! empty($data['copy_from'])) {
+            $sourceRole = Role::findByName($data['copy_from'], 'web');
+            $source = $sourceRole->permissions->pluck('name');
+            // Built-in role still empty in DB → copy the catalog defaults for that role.
+            if ($source->isEmpty()) {
+                $source = collect(PermissionCatalog::roles()[$data['copy_from']] ?? []);
+            }
             // never copy what the creator cannot give
-            $source = Role::findByName($data['copy_from'], 'web')->permissions->pluck('name')
-                ->filter(fn ($p) => $request->user()->can($p))->all();
-            $role->syncPermissions($source);
+            $role->syncPermissions($source->filter(fn ($p) => $request->user()->can($p))->values()->all());
         }
 
         return back()->with('success', 'Role created.');

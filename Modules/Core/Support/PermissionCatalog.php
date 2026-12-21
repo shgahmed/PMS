@@ -29,6 +29,7 @@ class PermissionCatalog
                 'investors.manage', 'investors.portal',
                 'vault.view', 'vault.manage',
                 'properties.view', 'properties.manage',
+                'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other',
             ],
             'rental' => [
                 'buildings.view', 'buildings.manage',
@@ -136,7 +137,7 @@ class PermissionCatalog
             ),
 
             'building_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'staff.manage', 'purchasing.manage', 'requisitions.dept', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage']),
+                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'staff.manage', 'purchasing.manage', 'requisitions.dept', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other']),
                 self::module('rental', [
                     'buildings.view', 'units.view', 'tenants.view', 'tenants.manage', 'leases.view', 'leases.manage',
                     'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'due.view', 'income.view', 'income.manage',
@@ -160,7 +161,7 @@ class PermissionCatalog
             'cleaner' => array_merge(self::module('core', ['attendance.self']), self::module('rental', ['checklist.view', 'checklist.fill'])),
 
             'project_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'reports.view']),
+                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other', 'reports.view']),
                 // the budget is approved by the top, not by the person who spends it
                 self::module('construction', array_values(array_diff(self::permissions()['construction'], ['budget.approve']))),
             ),

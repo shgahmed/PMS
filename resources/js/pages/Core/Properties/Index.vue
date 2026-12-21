@@ -35,7 +35,15 @@ const props = defineProps<{
     counts: Record<string, number>;
     filters: { kind: string; q: string };
     canManage: boolean;
+    canAdd: { building: boolean; land: boolean; vehicle: boolean; other: boolean };
 }>();
+
+const canAddKind = (code: string) => {
+    if (code === 'building') return props.canAdd?.building ?? false;
+    if (code === 'land') return props.canAdd?.land ?? false;
+    if (code === 'vehicle') return props.canAdd?.vehicle ?? false;
+    return props.canAdd?.other ?? false;
+};
 
 const { t } = useI18n();
 const { can, hasModule } = usePermission();
@@ -92,21 +100,21 @@ const createButtons = computed(() => {
                     <h1 class="text-2xl font-semibold">{{ t('props.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('props.hint') }}</p>
                 </div>
-                <div v-if="canManage || showUnits" class="flex flex-wrap items-start justify-end gap-2">
+                <div class="flex flex-wrap items-start justify-end gap-2">
                     <template v-for="b in createButtons" :key="b.key">
-                        <div v-if="canManage && b.key === 'building'" class="flex flex-col gap-2">
-                            <Button as-child variant="outline">
+                        <div v-if="b.key === 'building' && (canAddKind('building') || showUnits)" class="flex flex-col gap-2">
+                            <Button v-if="canAddKind('building')" as-child variant="outline">
                                 <Link :href="b.href">{{ b.label }}</Link>
                             </Button>
                             <Button v-if="showUnits" as-child variant="outline">
                                 <Link :href="route('rental.units.index')">{{ t('nav.rental.units') }}</Link>
                             </Button>
                         </div>
-                        <Button v-else-if="canManage" as-child variant="outline">
+                        <Button v-else-if="b.key !== 'building' && canAddKind(b.key)" as-child variant="outline">
                             <Link :href="b.href">{{ b.label }}</Link>
                         </Button>
                     </template>
-                    <Button v-if="showUnits && (!canManage || !createButtons.some((b) => b.key === 'building'))" as-child variant="outline">
+                    <Button v-if="showUnits && !createButtons.some((b) => b.key === 'building')" as-child variant="outline">
                         <Link :href="route('rental.units.index')">{{ t('nav.rental.units') }}</Link>
                     </Button>
                 </div>

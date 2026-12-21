@@ -169,9 +169,9 @@ Route::middleware('web')->group(function () {
         // Portfolio: buildings, land, vehicles, other
         Route::prefix('properties')->name('core.properties.')->middleware('can:core.properties.view')->group(function () {
             Route::get('/', [PropertyController::class, 'index'])->name('index');
+            Route::get('create', [PropertyController::class, 'create'])->name('create');
+            Route::post('/', [PropertyController::class, 'store'])->name('store');
             Route::middleware('can:core.properties.manage')->group(function () {
-                Route::get('create', [PropertyController::class, 'create'])->name('create');
-                Route::post('/', [PropertyController::class, 'store'])->name('store');
                 Route::get('{property}/edit', [PropertyController::class, 'edit'])->name('edit')->whereNumber('property');
                 Route::put('{property}', [PropertyController::class, 'update'])->name('update')->whereNumber('property');
                 Route::delete('{property}', [PropertyController::class, 'destroy'])->name('destroy')->whereNumber('property');

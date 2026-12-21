@@ -26,8 +26,10 @@ use Modules\Rental\Http\Controllers\UnitController;
 Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.')->group(function () {
     // ---- Rental screens --------------------------------------------------
     // "manage" routes are registered first so /create is not captured by /{id}.
+    Route::get('buildings/create', [BuildingController::class, 'create'])->name('buildings.create');
+    Route::post('buildings', [BuildingController::class, 'store'])->name('buildings.store');
     Route::resource('buildings', BuildingController::class)
-        ->only(['create', 'store', 'edit', 'update', 'destroy'])
+        ->only(['edit', 'update', 'destroy'])
         ->middleware('can:rental.buildings.manage');
     Route::post('buildings/{building}/floors', [BuildingController::class, 'storeFloor'])
         ->middleware('can:rental.buildings.manage')->name('buildings.floors.store');
