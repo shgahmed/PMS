@@ -69,7 +69,7 @@ class ImportController
         $token = bin2hex(random_bytes(12));
         $request->file('file')->storeAs('imports', "{$request->user()->id}-{$token}.csv", 'local');
 
-        return redirect()->route('rental.import.show', ['type' => $type, 'token' => $token]);
+        return redirect()->route($this->prefix($type).'.show', ['type' => $type, 'token' => $token]);
     }
 
     public function commit(Request $request, string $type): RedirectResponse
@@ -82,11 +82,11 @@ class ImportController
         try {
             $r = $this->import->commit($type, Storage::disk('local')->path($path), $request->user());
         } catch (InvalidArgumentException $e) {
-            return redirect()->route('rental.import.show', ['type' => $type, 'token' => $token])->withErrors(['file' => $e->getMessage()]);
+            return redirect()->route($this->prefix($type).'.show', ['type' => $type, 'token' => $token])->withErrors(['file' => $e->getMessage()]);
         }
         Storage::disk('local')->delete($path);
 
-        return redirect()->route('rental.import.show', $type)->with('success', "{$r['created']} imported, {$r['skipped']} skipped".($r['floors'] ? ", {$r['floors']} floor(s) added." : '.'));
+        return redirect()->route($this->prefix($type).'.show', $type)->with('success', "{$r['created']} imported, {$r['skipped']} skipped".($r['floors'] ? ", {$r['floors']} floor(s) added." : '.'));
     }
 
     public function template(Request $request, string $type): StreamedResponse
@@ -102,12 +102,18 @@ class ImportController
     {
         return [
             'type' => $type,
-            'columns' => collect(ImportService::COLUMNS[$type])->map(fn ($c, $name) => ['name' => $name, 'required' => $c[0], 'example' => $c[1]])->values(),
+            'columns' => collect(ImportService::columns($type))->map(fn ($c, $name) => ['name' => $name, 'required' => $c[0], 'example' => $c[1]])->values(),
             'preview' => $preview,
             'problem' => $problem,
             'maxRows' => ImportService::MAX_ROWS,
-            'routePrefix' => in_array($type, ['land', 'vehicle', 'machine'], true) ? 'core.import' : 'rental.import',
+            'routePrefix' => $this->prefix($type),
         ];
+    }
+
+    /** Land, vehicle and machine live under the property routes; the rest under rental. */
+    private function prefix(string $type): string
+    {
+        return in_array($type, ['land', 'vehicle', 'machine'], true) ? 'core.import' : 'rental.import';
     }
 
     /** the few columns worth showing in the preview table */

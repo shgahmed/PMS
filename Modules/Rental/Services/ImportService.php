@@ -73,7 +73,13 @@ class ImportService
 
     public static function columns(string $type): array
     {
-        return self::COLUMNS[$type];
+        $cols = self::COLUMNS[$type];
+        if (in_array($type, ['land', 'vehicle', 'machine'], true)) {
+            $cols['code'][1] = strtoupper($type).'-001';
+            $cols['name'][1] = ucfirst($type).' example';
+        }
+
+        return $cols;
     }
 
     /** other names people use in their sheets => our column */
@@ -84,9 +90,11 @@ class ImportService
     ];
 
     /** @return array{headers: list<string>, rows: list<array{line: int, values: array<string, string>}>} */
-    public function parse(string $path): array
+    public function parse(string $path, string $type = 'units'): array
     {
-        return CsvReader::read($path, self::ALIASES, self::MAX_ROWS);
+        $aliases = in_array($type, ['units', 'tenants'], true) ? self::ALIASES : [];
+
+        return CsvReader::read($path, $aliases, self::MAX_ROWS);
     }
 
     /**
@@ -95,7 +103,7 @@ class ImportService
     public function analyze(string $type, string $path, User $user): array
     {
         $this->assertType($type);
-        $parsed = $this->parse($path);
+        $parsed = $this->parse($path, $type);
 
         $columns = array_keys(self::COLUMNS[$type]);
         $required = array_keys(array_filter(self::COLUMNS[$type], fn ($c) => $c[0]));
@@ -151,14 +159,10 @@ class ImportService
     public function template(string $type, ?string $buildingCode = null): string
     {
         $this->assertType($type);
-        $cols = self::COLUMNS[$type];
+        $cols = self::columns($type);
         $example = array_map(fn ($c) => $c[1], $cols);
         if ($type === 'units' && $buildingCode) {
             $example['building_code'] = $buildingCode;
-        }
-        if (in_array($type, ['land', 'vehicle', 'machine'], true)) {
-            $example['code'] = strtoupper($type).'-001';
-            $example['name'] = ucfirst($type).' example';
         }
 
         return $this->csv(array_keys($cols), [array_values($example)]);

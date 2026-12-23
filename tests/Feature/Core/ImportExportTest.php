@@ -43,8 +43,12 @@ class ImportExportTest extends TestCase
     {
         $response = $this->actingAs($this->owner)->post(route($previewRoute, $type), ['file' => $this->csv($content)]);
         $response->assertRedirect();
-        parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
-        $this->actingAs($this->owner)->post(route($commitRoute, $type), ['token' => $query['token']])->assertSessionHas('success');
+        $location = (string) $response->headers->get('Location');
+        $this->actingAs($this->owner)->get($location)->assertOk()
+            ->assertInertia(fn ($page) => $page->where('type', $type)->where('preview.missing', [])->where('preview.unknown', [])->where('preview.bad', 0));
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $commit = $this->actingAs($this->owner)->post(route($commitRoute, $type), ['token' => $query['token']])->assertSessionHas('success');
+        $this->actingAs($this->owner)->get((string) $commit->headers->get('Location'))->assertOk();
     }
 
     public function test_list_pages_report_import_and_export_permissions(): void
@@ -113,7 +117,7 @@ class ImportExportTest extends TestCase
         $cases = [
             'land' => ["code,name,ownership_type,lifecycle_status,land_area,land_unit,mouza,is_active\nLAND-IMP,Imported land,own,operational,4,katha,Mirpur,1\n", 'Imported land'],
             'vehicle' => ["code,name,ownership_type,lifecycle_status,reg_no,make,is_active\nVEH-IMP,Imported vehicle,own,operational,DHAKA-1,Toyota,1\n", 'Imported vehicle'],
-            'machine' => ["code,name,ownership_type,lifecycle_status,is_active\nMAC-IMP,Imported machine,own,operational,1\n", 'Imported machine'],
+            'machine' => ["code,name,address,area,ownership_type,lifecycle_status,total_investment_cost,notes,is_active\nMAC-IMP,Imported machine,Floor A,Gazipur,own,operational,5000000,Stock,1\nMAC-OFF,Damaged machine,B,,own,operational,60000000,Damage,0\n", 'Imported machine'],
         ];
 
         foreach ($cases as $kind => [$content, $name]) {
@@ -133,6 +137,10 @@ class ImportExportTest extends TestCase
         $this->assertSame('Mirpur', $land->land?->mouza);
         $vehicle = Property::query()->where('code', 'VEH-IMP')->firstOrFail()->load('vehicle');
         $this->assertSame('DHAKA-1', $vehicle->vehicle?->reg_no);
+        $machine = Property::query()->where('code', 'MAC-IMP')->firstOrFail();
+        $this->assertSame('Floor A', $machine->address);
+        $this->assertSame('Gazipur', $machine->area);
+        $this->assertFalse((bool) Property::query()->where('code', 'MAC-OFF')->firstOrFail()->is_active);
     }
 
     public function test_import_and_export_buttons_follow_their_own_user_permissions(): void
