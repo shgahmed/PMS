@@ -8,7 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { humanize, namesOf, type ModuleGroup } from '@/lib/permissions';
+import PermissionMenuTree from '@/components/PermissionMenuTree.vue';
+import { buildPermissionMenus } from '@/lib/permissionMenu';
+import { namesOf, type ModuleGroup } from '@/lib/permissions';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
@@ -68,14 +70,16 @@ const userOn = (name: string) => {
 const userEditable = (name: string) =>
     !userLocked.value && (Boolean(userStates.value[name]) || userFromRole.value.has(name) || grantable.value.has(name));
 
-function toggleUser(name: string) {
-    if (!userEditable(name)) return;
+function setUser(names: string[], on: boolean) {
     const next = { ...userStates.value };
-    const want = !userOn(name);
-    if (want === userFromRole.value.has(name)) delete next[name];
-    else next[name] = want ? 'allow' : 'deny';
+    for (const name of names) {
+        if (!userEditable(name)) continue;
+        if (on === userFromRole.value.has(name)) delete next[name];
+        else next[name] = on ? 'allow' : 'deny';
+    }
     userStates.value = next;
 }
+const userTag = (name: string) => userStates.value[name] ?? null;
 
 const visibleNames = computed(() => new Set(props.matrix.flatMap(namesOf)));
 const userNames = (state: 'allow' | 'deny') => Object.entries(userStates.value).filter(([, s]) => s === state).map(([p]) => p);
@@ -108,20 +112,8 @@ function selectRole(id: number) {
     selectedId.value = id;
 }
 
-const focusResources = new Set(['properties', 'projects', 'buildings', 'units', 'tenants']);
-const userMatrix = computed(() => {
-    const focused: ModuleGroup[] = [];
-    const rest: ModuleGroup[] = [];
-    for (const m of props.matrix) {
-        const focus = m.resources.filter((g) => focusResources.has(g.resource));
-        const other = m.resources.filter((g) => !focusResources.has(g.resource));
-        if (focus.length) focused.push({ module: m.module, resources: focus });
-        if (other.length) rest.push({ module: `${m.module}`, resources: other });
-    }
-    return { focused, rest };
-});
-
 const { t } = useI18n();
+const menus = computed(() => buildPermissionMenus(props.matrix, t));
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
@@ -159,9 +151,7 @@ function set(names: string[], on: boolean) {
     const rest = checked.value.filter((p) => !names.includes(p) || !editable(p));
     checked.value = on ? [...rest, ...names.filter(editable)] : rest;
 }
-const allOn = (names: string[]) => names.every((p) => checked.value.includes(p));
-const toggle = (name: string) => set([name], !checked.value.includes(name));
-const toggleGroup = (names: string[]) => set(names, !allOn(names));
+const roleOn = (name: string) => checked.value.includes(name);
 
 function save() {
     if (!role.value) return;
@@ -173,7 +163,12 @@ function reset() {
 }
 
 function destroy() {
-    if (role.value && confirm(t('perm.confirm_delete'))) router.delete(route('admin.roles.destroy', role.value.id), { preserveScroll: true });
+    if (!role.value) return;
+    if (role.value.users_count > 0) {
+        alert(t('perm.delete_has_users', { n: role.value.users_count }));
+        return;
+    }
+    if (confirm(t('perm.confirm_delete'))) router.delete(route('admin.roles.destroy', role.value.id));
 }
 
 const form = useForm({ name: '', copy_from: '' });
@@ -297,53 +292,7 @@ const create = () =>
                         <p v-else-if="selectedUser.is_self" class="rounded-md bg-muted p-3 text-sm">{{ t('perm.self_note') }}</p>
                         <p v-else class="text-sm text-muted-foreground">{{ t('perm.user_hint') }}</p>
 
-                        <section class="rounded-md border border-primary/30 p-3">
-                            <h3 class="mb-3 font-medium">{{ t('perm.focus_title') }}</h3>
-                            <div class="grid gap-2">
-                                <template v-for="m in userMatrix.focused" :key="'focus-' + m.module">
-                                    <div v-for="g in m.resources" :key="'focus-' + m.module + g.resource" class="grid items-start gap-2 md:grid-cols-[11rem_1fr]">
-                                        <span class="text-sm font-medium">{{ humanize(g.resource) }}</span>
-                                        <div class="flex flex-wrap gap-x-4 gap-y-1">
-                                            <label
-                                                v-for="p in g.permissions"
-                                                :key="p.name"
-                                                class="flex items-center gap-1 text-sm"
-                                                :class="{ 'opacity-50': !userEditable(p.name), 'text-red-700': userStates[p.name] === 'deny' }"
-                                                :title="p.name"
-                                            >
-                                                <input type="checkbox" :checked="userOn(p.name)" :disabled="!userEditable(p.name)" @change="toggleUser(p.name)" />
-                                                {{ humanize(p.action) }}
-                                                <span v-if="userStates[p.name]" class="text-[10px] uppercase text-muted-foreground">{{ t('perm.custom') }}</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                </template>
-                            </div>
-                        </section>
-
-                        <section v-for="m in userMatrix.rest" :key="'rest-' + m.module">
-                            <div class="mb-2 border-b pb-1">
-                                <h3 class="font-medium">{{ t(`dashboard.module_${m.module}`) }}</h3>
-                            </div>
-                            <div class="grid gap-2">
-                                <div v-for="g in m.resources" :key="g.resource" class="grid items-start gap-2 md:grid-cols-[11rem_1fr]">
-                                    <span class="text-sm font-medium">{{ humanize(g.resource) }}</span>
-                                    <div class="flex flex-wrap gap-x-4 gap-y-1">
-                                        <label
-                                            v-for="p in g.permissions"
-                                            :key="p.name"
-                                            class="flex items-center gap-1 text-sm"
-                                            :class="{ 'opacity-50': !userEditable(p.name), 'text-red-700': userStates[p.name] === 'deny' }"
-                                            :title="p.name"
-                                        >
-                                            <input type="checkbox" :checked="userOn(p.name)" :disabled="!userEditable(p.name)" @change="toggleUser(p.name)" />
-                                            {{ humanize(p.action) }}
-                                            <span v-if="userStates[p.name]" class="text-[10px] uppercase text-muted-foreground">{{ t('perm.custom') }}</span>
-                                        </label>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
+                        <PermissionMenuTree :menus="menus" :is-on="userOn" :can-edit="userEditable" :set-many="setUser" :tag="userTag" :scope="'u' + selectedUser.id" />
                     </CardContent>
                 </Card>
 
@@ -366,39 +315,7 @@ const create = () =>
                         </div>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-6">
-                        <section v-for="m in matrix" :key="m.module">
-                            <div class="mb-2 flex items-center justify-between border-b pb-1">
-                                <h3 class="font-medium">{{ t(`dashboard.module_${m.module}`) }}</h3>
-                                <button v-if="!locked" type="button" class="text-xs text-primary hover:underline" @click="toggleGroup(namesOf(m))">
-                                    {{ allOn(namesOf(m)) ? t('perm.clear_all') : t('perm.select_all') }}
-                                </button>
-                            </div>
-                            <div class="grid gap-2">
-                                <div v-for="g in m.resources" :key="g.resource" class="grid items-start gap-2 md:grid-cols-[11rem_1fr]">
-                                    <label class="flex items-center gap-2 text-sm font-medium">
-                                        <input
-                                            type="checkbox"
-                                            :checked="allOn(namesOf(g))"
-                                            :disabled="locked"
-                                            @change="toggleGroup(namesOf(g))"
-                                        />
-                                        {{ humanize(g.resource) }}
-                                    </label>
-                                    <div class="flex flex-wrap gap-x-4 gap-y-1">
-                                        <label
-                                            v-for="p in g.permissions"
-                                            :key="p.name"
-                                            class="flex items-center gap-1 text-sm"
-                                            :class="{ 'opacity-50': !editable(p.name) }"
-                                            :title="p.name"
-                                        >
-                                            <input type="checkbox" :checked="checked.includes(p.name)" :disabled="!editable(p.name)" @change="toggle(p.name)" />
-                                            {{ humanize(p.action) }}
-                                        </label>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
+                        <PermissionMenuTree :menus="menus" :is-on="roleOn" :can-edit="editable" :set-many="set" :scope="'r' + role.id" />
                         <div v-if="!locked" class="flex items-center gap-3">
                             <Button :disabled="!dirty" @click="save">{{ t('perm.save') }}</Button>
                             <span v-if="dirty" class="text-xs text-amber-600">{{ t('perm.unsaved') }}</span>

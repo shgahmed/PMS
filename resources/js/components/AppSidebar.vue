@@ -91,7 +91,7 @@ const groups = computed(() => {
     if (hasModule('rental')) {
         add('billing', Wallet, [
             ['rental.leases', '/rental/leases', FileText, 'rental.leases.view'],
-            ['rental.renewals', '/rental/leases/renewals', CalendarClock, 'rental.leases.view'],
+            ['rental.renewals', '/rental/leases/renewals', CalendarClock, 'rental.leases.renewals'],
             ['rental.bills', '/rental/bills', Receipt, 'rental.bills.view'],
             ['rental.payments', '/rental/payments', Wallet, 'rental.payments.view'],
             ['rental.due', '/rental/due', AlertCircle, 'rental.due.view'],
@@ -103,7 +103,7 @@ const groups = computed(() => {
             ['rental.notices', '/rental/notices', Megaphone, 'rental.notices.view'],
             ['rental.complaints', '/rental/complaints', MessageSquareWarning, 'rental.complaints.view'],
             ['rental.meters', '/rental/meters', Gauge, 'rental.meters.entry'],
-            ['rental.maintenance', '/rental/maintenance', Wrench, 'rental.assets.view'],
+            ['rental.maintenance', '/rental/maintenance', Wrench, 'rental.assets.board'],
             ['rental.assets', '/rental/assets', Boxes, 'rental.assets.view'],
         ]);
     }

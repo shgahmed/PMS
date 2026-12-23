@@ -66,4 +66,17 @@ class RolePermissionPageTest extends TestCase
             $created->permissions->pluck('name')->all()
         );
     }
+
+    public function test_a_custom_role_is_deleted_only_when_no_user_has_it(): void
+    {
+        $role = Role::create(['name' => 'temp_role', 'guard_name' => 'web']);
+        $user = tap(User::factory()->create(), fn ($u) => $u->assignRole('temp_role'));
+
+        $this->actingAs($this->owner)->delete(route('admin.roles.destroy', $role->id))->assertSessionHas('error');
+        $this->assertNotNull(Role::find($role->id));
+
+        $user->removeRole('temp_role');
+        $this->actingAs($this->owner)->delete(route('admin.roles.destroy', $role->id))->assertSessionHas('success');
+        $this->assertNull(Role::find($role->id));
+    }
 }
