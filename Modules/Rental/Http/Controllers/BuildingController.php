@@ -20,7 +20,10 @@ class BuildingController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly MasterDataService $master) {}
+    public function __construct(
+        private readonly MasterDataService $master,
+        private readonly \Modules\Core\Services\AttachedDocumentService $attachments,
+    ) {}
 
     private function authorizeCreate(Request $request): void
     {
@@ -53,6 +56,8 @@ class BuildingController
                 'units_vacant' => (int) ($stats[$b->id]->vacant ?? 0),
             ]),
             'canManage' => $request->user()->can('rental.buildings.manage'),
+            'canImport' => $request->user()->can('rental.buildings.import'),
+            'canExport' => $request->user()->can('rental.buildings.export'),
         ]);
     }
 
@@ -60,7 +65,11 @@ class BuildingController
     {
         $this->authorizeCreate($request);
 
-        return Inertia::render('Rental/Buildings/Form', ['building' => null, 'options' => $this->options()]);
+        return Inertia::render('Rental/Buildings/Form', [
+            'building' => null,
+            'options' => $this->options(),
+            'documentTypes' => $this->attachments->types(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -69,8 +78,9 @@ class BuildingController
 
         $data = $this->validated($request);
         $floorsCount = $data['floors_count'] ?? 0;
+        $documents = $this->attachments->validated($request);
 
-        $building = DB::transaction(function () use ($data, $floorsCount, $request) {
+        $building = DB::transaction(function () use ($data, $floorsCount, $request, $documents) {
             $building = Building::create($data + ['org_id' => Organization::current()->id]);
 
             // Ground + upper floors; basements/rooftop can be added later.
@@ -87,6 +97,7 @@ class BuildingController
             }
             if ($building->property_id) {
                 $request->user()->properties()->syncWithoutDetaching([$building->property_id]);
+                $this->attachments->store('property', (int) $building->property_id, $documents, $request->user());
             }
 
             return $building;
@@ -115,6 +126,11 @@ class BuildingController
             ]),
             'floors' => $floors,
             'canManage' => $request->user()->can('rental.buildings.manage'),
+            'documents' => $building->property_id ? $this->attachments->list('property', (int) $building->property_id, 'building', (int) $building->id) : [],
+            'documentTypes' => $this->attachments->types(),
+            'attachmentOwner' => 'building',
+            'attachmentId' => $building->id,
+            'canUploadDocuments' => $request->user()->can('rental.buildings.manage') || $request->user()->can('core.properties.add_building'),
         ]);
     }
 
@@ -128,6 +144,8 @@ class BuildingController
                 'lifecycle_status', 'notes', 'is_active',
             ]),
             'options' => $this->options(),
+            'documentTypes' => $this->attachments->types(),
+            'documents' => $building->property_id ? $this->attachments->list('property', (int) $building->property_id, 'building', (int) $building->id) : [],
         ]);
     }
 
@@ -135,7 +153,11 @@ class BuildingController
     {
         $this->authorizeBuilding($request, $building->id);
 
+        $documents = $this->attachments->validated($request);
         $building->update($this->validated($request, $building));
+        if ($building->property_id) {
+            $this->attachments->store('property', (int) $building->property_id, $documents, $request->user());
+        }
 
         return redirect()->route('rental.buildings.show', $building)->with('success', 'Building updated.');
     }

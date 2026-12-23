@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can, canInventory } = usePermission();
+const documentPermission = (type: string) => {
+    if (type === 'receipt') return canInventory('core.inventory.receive');
+    if (type === 'issue') return canInventory('core.inventory.issue');
+    if (type === 'transfer') return can('core.inventory.transfer');
+    if (type === 'adjustment') return can('core.inventory.adjustment');
+    return false;
+};
 import FormSelect from '@/components/FormSelect.vue';
 import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -72,7 +81,7 @@ const badge: Record<string, string> = {
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.inventory') }}</h1>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-for="a in types" :key="a" as-child variant="outline"><Link :href="route('core.inventory.documents.create', a)">{{ t(`enums.stock_doc.${a}`) }}</Link></Button>
+                    <Button v-for="a in types" v-show="documentPermission(a)" :key="a" as-child variant="outline"><Link :href="route('core.inventory.documents.create', a)">{{ t(`enums.stock_doc.${a}`) }}</Link></Button>
                 </div>
             </div>
             <InventoryTabs active="documents" />

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -105,12 +107,12 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                 </div>
                 <div class="flex flex-wrap gap-2 print:hidden">
                     <template v-if="isDraft">
-                        <Button variant="outline" @click="post('core.staff.payroll.recalculate')">{{ t('staff.recalculate') }}</Button>
-                        <Button @click="finalize">{{ t('staff.finalize') }}</Button>
-                        <Button variant="ghost" @click="remove">{{ t('common.delete') }}</Button>
+                        <Button v-if="can('core.payroll.recalculate')" variant="outline" @click="post('core.staff.payroll.recalculate')">{{ t('staff.recalculate') }}</Button>
+                        <Button v-if="can('core.payroll.finalize')" @click="finalize">{{ t('staff.finalize') }}</Button>
+                        <Button v-if="can('core.payroll.delete')" variant="ghost" @click="remove">{{ t('common.delete') }}</Button>
                     </template>
-                    <Button v-else-if="payroll.status === 'final' && !anyPaid" variant="outline" @click="post('core.staff.payroll.reopen')">{{ t('staff.reopen') }}</Button>
-                    <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
+                    <Button v-else-if="payroll.status === 'final' && !anyPaid && can('core.payroll.reopen')" variant="outline" @click="post('core.staff.payroll.reopen')">{{ t('staff.reopen') }}</Button>
+                    <Button v-if="can('core.payroll.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('core.staff.payroll.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>
@@ -125,7 +127,7 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                     <span class="ml-auto flex items-center gap-2">
                         {{ t('staff.bonus_all') }}
                         <Input v-model="percent" type="number" min="0" max="500" step="1" class="w-20" /> %
-                        <Button size="sm" variant="outline" @click="applyBonus">{{ t('staff.apply') }}</Button>
+                        <Button v-if="can('core.payroll.bonus')" size="sm" variant="outline" @click="applyBonus">{{ t('staff.apply') }}</Button>
                     </span>
                 </CardContent>
             </Card>
@@ -180,7 +182,7 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                                 <td class="px-3 py-2 text-right print:hidden">
                                     <template v-if="isDraft">
                                         <Input v-model="edits[l.id].note" :placeholder="t('common.notes')" class="mb-1 w-40" />
-                                        <Button v-if="dirty(l)" size="sm" @click="save(l)">{{ t('common.save') }}</Button>
+                                        <Button v-if="dirty(l) && can('core.payroll.edit_line')" size="sm" @click="save(l)">{{ t('common.save') }}</Button>
                                     </template>
                                     <template v-else-if="l.paid_amount > 0">
                                         <span class="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">{{ t('staff.paid') }} {{ l.paid_on }}</span>
@@ -190,7 +192,7 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                                         <FormSelect v-model="method[l.id]" class="w-28" :placeholder="l.pay_method ? t(`enums.expense_method.${l.pay_method}`) : ''">
                                             <option v-for="x in methods" :key="x" :value="x">{{ t(`enums.expense_method.${x}`) }}</option>
                                         </FormSelect>
-                                        <Button size="sm" @click="pay(l)">{{ t('staff.pay_now') }}</Button>
+                                        <Button v-if="can('core.payroll.pay')" size="sm" @click="pay(l)">{{ t('staff.pay_now') }}</Button>
                                     </div>
                                     <div v-if="l.note && !isDraft" class="text-xs text-muted-foreground">{{ l.note }}</div>
                                 </td>

@@ -50,6 +50,11 @@ Route::middleware('web')->group(function () {
     Route::post('locale', [LocaleController::class, 'update'])->name('locale.update');
 
     Route::middleware(['auth', 'verified'])->group(function () {
+        Route::post('attachments/{owner}/{id}', [\Modules\Core\Http\Controllers\AttachedDocumentController::class, 'store'])
+            ->whereIn('owner', ['property', 'building', 'unit', 'tenant'])->whereNumber('id')->name('attachments.store');
+        Route::get('attachments/{owner}/{id}/{document}', [\Modules\Core\Http\Controllers\AttachedDocumentController::class, 'file'])
+            ->whereIn('owner', ['property', 'building', 'unit', 'tenant'])->whereNumber(['id', 'document'])->name('attachments.file');
+
         // My alerts
         Route::get('alerts', [AlertController::class, 'index'])->name('core.alerts.index');
         Route::get('alerts/{id}/open', [AlertController::class, 'open'])->name('core.alerts.open');
@@ -166,6 +171,14 @@ Route::middleware('web')->group(function () {
             Route::post('{investor}/mail', [InvestorController::class, 'mail'])->name('mail')->whereNumber('investor');
         });
 
+        Route::prefix('properties/import/{type}')->name('core.import.')->whereIn('type', ['land', 'vehicle', 'machine'])->group(function () {
+            Route::get('/', [\Modules\Rental\Http\Controllers\ImportController::class, 'show'])->name('show');
+            Route::get('template', [\Modules\Rental\Http\Controllers\ImportController::class, 'template'])->name('template');
+            Route::get('export', [\Modules\Rental\Http\Controllers\ImportController::class, 'export'])->name('export');
+            Route::post('preview', [\Modules\Rental\Http\Controllers\ImportController::class, 'preview'])->name('preview');
+            Route::post('commit', [\Modules\Rental\Http\Controllers\ImportController::class, 'commit'])->name('commit');
+        });
+
         // Portfolio: buildings, land, vehicles, other
         Route::prefix('properties')->name('core.properties.')->middleware('can:core.properties.view')->group(function () {
             Route::get('/', [PropertyController::class, 'index'])->name('index');
@@ -176,6 +189,7 @@ Route::middleware('web')->group(function () {
                 Route::put('{property}', [PropertyController::class, 'update'])->name('update')->whereNumber('property');
                 Route::delete('{property}', [PropertyController::class, 'destroy'])->name('destroy')->whereNumber('property');
             });
+            Route::get('{property}/documents/{document}', [PropertyController::class, 'documentFile'])->name('documents.file')->whereNumber(['property', 'document']);
             Route::get('{property}', [PropertyController::class, 'show'])->name('show')->whereNumber('property');
         });
 

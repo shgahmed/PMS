@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CategoryPicker from '@/components/CategoryPicker.vue';
+import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,8 @@ type Tenant = Record<string, any> & { id: number; family_members: Member[] };
 const props = defineProps<{
     tenant: Tenant | null;
     options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; police: string[] };
+    documentTypes?: { code: string; label: string }[];
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
 }>();
 
 const { t } = useI18n();
@@ -60,6 +63,7 @@ const form = useForm({
     sms_opt_out: v('sms_opt_out', false) as boolean,
     notes: v('notes'),
     family_members: (props.tenant?.family_members ?? []).map((m) => ({ ...m })) as Member[],
+    documents: [{ type: '', file: null as File | null }],
 });
 
 const types = computed(() => props.options.typesByCategory[form.category] ?? props.options.types);
@@ -84,8 +88,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 const submit = () => {
-    if (props.tenant) form.put(route('rental.tenants.update', props.tenant.id));
-    else form.post(route('rental.tenants.store'));
+    const options = { forceFormData: true };
+    if (props.tenant) form.put(route('rental.tenants.update', props.tenant.id), options);
+    else form.post(route('rental.tenants.store'), options);
 };
 
 const err = (key: string) => (form.errors as Record<string, string>)[key];
@@ -186,6 +191,17 @@ const err = (key: string) => (form.errors as Record<string, string>)[key];
                         <Button type="button" variant="ghost" size="sm" class="mt-6" @click="removeMember(i)">{{ t('common.delete') }}</Button>
                     </div>
                     <p v-if="form.family_members.length === 0" class="text-sm text-muted-foreground">{{ t('common.no_data') }}</p>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardContent class="pt-6">
+                    <DocumentUploadFields
+                        v-model="form.documents"
+                        :types="documentTypes"
+                        :saved="documents"
+                        :errors="form.errors as Record<string, string | undefined>"
+                    />
                 </CardContent>
             </Card>
 

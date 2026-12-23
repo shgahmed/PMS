@@ -4,7 +4,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { usePermission } from '@/composables/usePermission';
 import { computed } from 'vue';
+
+const { can } = usePermission();
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -66,7 +69,7 @@ const again = () => router.get(route('construction.projects.boq.import', props.p
                     <form class="flex flex-wrap items-center gap-3" @submit.prevent="send">
                         <input type="file" accept=".csv,.txt" required class="text-sm" @change="upload.file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
                         <Button type="submit" :disabled="upload.processing">{{ t('boq.check_file') }}</Button>
-                        <Button as-child variant="outline"><a :href="route('construction.projects.boq.template', project.id)">{{ t('boq.template') }}</a></Button>
+                        <Button v-if="can('construction.boq.template')" as-child variant="outline"><a :href="route('construction.projects.boq.template', project.id)">{{ t('boq.template') }}</a></Button>
                     </form>
                     <p v-if="upload.errors.file" class="text-sm text-red-600">{{ upload.errors.file }}</p>
                     <div class="overflow-x-auto">

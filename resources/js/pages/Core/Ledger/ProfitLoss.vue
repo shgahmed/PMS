@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
 import { Button } from '@/components/ui/button';
@@ -62,7 +64,7 @@ const query = computed(() => ({ from: f.from, to: f.to, ...(f.building_id ? { bu
         <div class="flex flex-col gap-4 p-4">
             <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.ledger') }}</h1>
-                <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
+                <Button v-if="can('core.ledger.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
             </div>
             <LedgerTabs active="profit" class="print:hidden" />
 

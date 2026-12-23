@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -120,7 +122,7 @@ const total = (side: 'debit' | 'credit') => props.lines.reduce((s, l) => s + Num
                         <FormField :label="t('ledger.reason')" for="reason" :error="form.errors.reason" class="min-w-64 flex-1">
                             <Input id="reason" v-model="form.reason" required maxlength="200" />
                         </FormField>
-                        <Button type="submit" variant="destructive" :disabled="form.processing">{{ t('ledger.reverse') }}</Button>
+                        <Button v-if="can('core.ledger.reverse')" type="submit" variant="destructive" :disabled="form.processing">{{ t('ledger.reverse') }}</Button>
                     </form>
                     <p class="mt-2 text-xs text-muted-foreground">{{ t('ledger.reverse_help') }}</p>
                 </CardContent>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -40,7 +42,7 @@ const reverse = () => confirm(t('payments.confirm_reverse')) && reverseForm.post
                 <h1 class="text-2xl font-semibold">{{ t('payments.receipt') }}</h1>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.payments.index')">{{ t('common.back') }}</Link></Button>
-                    <Button @click="print">{{ t('common.print') }}</Button>
+                    <Button v-if="can('rental.payments.print')" @click="print">{{ t('common.print') }}</Button>
                 </div>
             </div>
 

@@ -38,10 +38,25 @@ class AccessService
         }
 
         $overrides = $this->overrides($user);
-        $allowed = array_merge($this->rolePermissions($user), array_keys(array_filter($overrides, fn ($e) => $e === UserPermissionOverride::ALLOW)));
+        $direct = $user->getDirectPermissions()->pluck('name')->values()->all();
+        $allowed = array_merge($this->rolePermissions($user), $direct, array_keys(array_filter($overrides, fn ($e) => $e === UserPermissionOverride::ALLOW)));
         $denied = array_keys(array_filter($overrides, fn ($e) => $e === UserPermissionOverride::DENY));
 
-        return array_values(array_diff(array_unique($allowed), $denied));
+        foreach (array_keys(\Modules\Core\Support\ButtonPermissions::grants()) as $button) {
+            if (\Modules\Core\Support\ButtonPermissions::inheritedFromDirectPermission($user, $button)) {
+                $allowed[] = $button;
+            }
+        }
+
+        $allowed = array_values(array_diff(array_unique($allowed), $denied));
+
+        foreach (\Modules\Core\Support\ButtonPermissions::APPROVAL_BUTTONS as $button) {
+            if (! in_array($button, $allowed, true) && \Modules\Core\Support\ButtonPermissions::approvalPersonMay($user, $button)) {
+                $allowed[] = $button;
+            }
+        }
+
+        return $allowed;
     }
 
     /**

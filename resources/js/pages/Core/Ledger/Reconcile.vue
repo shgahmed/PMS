@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -84,11 +86,11 @@ const untickAll = () => (ticked.value = new Set());
             </div>
 
             <div v-if="!rec.final" class="flex flex-wrap gap-2">
-                <Button @click="save">{{ t('common.save') }}</Button>
-                <Button :disabled="differenceNow !== 0" @click="finalize">{{ t('ledger.finalize') }}</Button>
+<Button v-if="can('core.ledger.save_reconciliation')" @click="save">{{ t('common.save') }}</Button>
+            <Button v-if="can('core.ledger.finalize_reconciliation')" :disabled="differenceNow !== 0" @click="finalize">{{ t('ledger.finalize') }}</Button>
                 <Button variant="outline" @click="tickAll">{{ t('ledger.tick_all') }}</Button>
                 <Button variant="outline" @click="untickAll">{{ t('ledger.untick_all') }}</Button>
-                <Button variant="destructive" @click="discard">{{ t('ledger.discard') }}</Button>
+                <Button v-if="can('core.ledger.discard_reconciliation')" variant="destructive" @click="discard">{{ t('ledger.discard') }}</Button>
             </div>
             <p v-if="!rec.final" class="text-xs text-muted-foreground">{{ t('ledger.rec_help') }}</p>
 

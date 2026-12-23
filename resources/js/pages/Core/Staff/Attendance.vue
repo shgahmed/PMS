@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import StaffTabs from '@/components/staff/StaffTabs.vue';
 import { Button } from '@/components/ui/button';
@@ -137,7 +139,7 @@ const colour: Record<string, string> = {
                     </CardContent>
                 </Card>
 
-                <div><Button type="submit" :disabled="form.processing || rows.length === 0">{{ t('common.save') }}</Button></div>
+                <div><Button v-if="can('core.staff.save_attendance')" type="submit" :disabled="form.processing || rows.length === 0">{{ t('common.save') }}</Button></div>
             </form>
         </div>
     </AppLayout>

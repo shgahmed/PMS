@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
@@ -89,7 +91,7 @@ const lockedType = computed(() => !!editing.value && (editing.value.is_system ||
                         <FormField :label="t('ledger.description')" for="description" :error="form.errors.description" class="md:col-span-2"><Input id="description" v-model="form.description" maxlength="250" /></FormField>
                         <label v-if="editing && !editing.is_system" class="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" v-model="form.is_active" /> {{ t('ledger.active') }}</label>
                         <div class="flex gap-2 md:col-span-4">
-                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                            <Button v-if="editing ? can('core.ledger.edit') : can('core.ledger.add_account')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                             <Button v-if="editing" type="button" variant="outline" @click="reset">{{ t('common.cancel') }}</Button>
                         </div>
                     </form>
@@ -112,8 +114,8 @@ const lockedType = computed(() => !!editing.value && (editing.value.is_system ||
                                 <td class="px-3 py-1.5 text-xs text-muted-foreground">{{ a.group }}</td>
                                 <td class="px-3 py-1.5 text-right text-xs text-muted-foreground">{{ t('ledger.n_lines', { n: a.lines }) }}</td>
                                 <td class="whitespace-nowrap px-3 py-1.5 text-right">
-                                    <Button variant="ghost" size="sm" @click="edit(a)">{{ t('common.edit') }}</Button>
-                                    <Button v-if="!a.is_system" variant="ghost" size="sm" @click="remove(a)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('core.ledger.edit')" variant="ghost" size="sm" @click="edit(a)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('core.ledger.delete') && !a.is_system" variant="ghost" size="sm" @click="remove(a)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                         </tbody>

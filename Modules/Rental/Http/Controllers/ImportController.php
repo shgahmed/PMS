@@ -19,12 +19,21 @@ class ImportController
 
     public function __construct(private readonly ImportService $import) {}
 
-    private function type(Request $request, string $type): string
+    private function type(Request $request, string $type, string $action = 'import'): string
     {
         abort_unless(in_array($type, ImportService::TYPES, true), 404);
-        abort_unless($request->user()->can("rental.$type.manage"), 403);
+        $permission = ImportService::PERMISSIONS[$type][$action === 'export' ? 1 : 0];
+        abort_unless($request->user()->can($permission), 403);
 
         return $type;
+    }
+
+    public function export(Request $request, string $type): StreamedResponse
+    {
+        $type = $this->type($request, $type, 'export');
+        $csv = $this->import->export($type, $request->user());
+
+        return response()->streamDownload(fn () => print ($csv), "{$type}-export.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function show(Request $request, string $type): Response
@@ -97,15 +106,21 @@ class ImportController
             'preview' => $preview,
             'problem' => $problem,
             'maxRows' => ImportService::MAX_ROWS,
+            'routePrefix' => in_array($type, ['land', 'vehicle', 'machine'], true) ? 'core.import' : 'rental.import',
         ];
     }
 
     /** the few columns worth showing in the preview table */
     private function shown(string $type, array $data): array
     {
-        $keys = $type === 'units'
-            ? ['building_code', 'unit_no', 'level_no', 'type', 'base_rent', 'service_charge', 'status']
-            : ['name', 'phone', 'type', 'nid', 'email'];
+        $keys = match ($type) {
+            'units' => ['building_code', 'unit_no', 'level_no', 'type', 'base_rent', 'service_charge', 'status'],
+            'tenants' => ['name', 'phone', 'type', 'nid', 'email'],
+            default => ['code', 'name', 'type', 'ownership_type', 'lifecycle_status'],
+        };
+        if (in_array($type, ['land', 'vehicle', 'machine'], true)) {
+            $keys = ['code', 'name', 'ownership_type', 'lifecycle_status', 'total_investment_cost'];
+        }
 
         return collect($data)->only($keys)->all();
     }

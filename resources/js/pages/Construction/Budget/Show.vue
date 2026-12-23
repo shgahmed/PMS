@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -108,9 +110,9 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="canApprove && budget && draft && Number(budget.total) > 0" size="sm" @click="approve">{{ t('budgetc.approve') }}</Button>
-                    <Button v-else-if="canEdit && budget && draft && Number(budget.total) > 0" size="sm" @click="submit">{{ t('budgetc.submit', 'Send for approval') }}</Button>
-                    <Button v-if="canApprove && budget && !draft" size="sm" variant="outline" @click="reopen">{{ t('budgetc.reopen') }}</Button>
+                    <Button v-if="canApprove && budget && draft && Number(budget.total) > 0 && can('construction.budget.approve')" size="sm" @click="approve">{{ t('budgetc.approve') }}</Button>
+                    <Button v-else-if="project.open && budget && draft && Number(budget.total) > 0 && can('construction.budget.submit')" size="sm" @click="submit">{{ t('budgetc.submit', 'Send for approval') }}</Button>
+                    <Button v-if="project.open && budget && !draft && can('construction.budget.reopen')" size="sm" variant="outline" @click="reopen">{{ t('budgetc.reopen') }}</Button>
                     <Button v-if="canEdit" as-child size="sm" variant="outline"><Link :href="route('construction.projects.boq', project.id)">{{ t('boq.title') }}</Link></Button>
                 </div>
             </div>
@@ -131,20 +133,20 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                 </Card>
             </div>
 
-            <Card v-if="canEdit && draft">
+            <Card v-if="project.open && draft && (can('construction.budget.build') || can('construction.budget.manual'))">
                 <CardHeader><CardTitle class="text-base">{{ t('budgetc.build_title') }}</CardTitle></CardHeader>
                 <CardContent class="space-y-3">
                     <p class="text-sm text-muted-foreground">{{ t('budgetc.build_hint') }}</p>
                     <form class="flex flex-wrap items-end gap-3" @submit.prevent="doBuild">
                         <FormField :label="t('budgetc.contingency')" for="bd_cont"><Input id="bd_cont" type="number" min="0" max="50" step="0.01" v-model="build.contingency_percent" class="w-28" /></FormField>
-                        <Button type="submit" :disabled="build.processing">{{ budget ? t('budgetc.rebuild') : t('budgetc.build') }}</Button>
+                        <Button v-if="can('construction.budget.build')" type="submit" :disabled="build.processing">{{ budget ? t('budgetc.rebuild') : t('budgetc.build') }}</Button>
                     </form>
                     <form class="flex flex-wrap items-end gap-3 border-t pt-3" @submit.prevent="addManual">
                         <FormField :label="t('budgetc.manual')" for="bd_cat" :error="manual.errors.category_id">
                             <FormSelect id="bd_cat" v-model="manual.category_id" :placeholder="t('common.select')" required><option v-for="c in categories" :key="c.id" :value="c.id">{{ label(c.name, c.name_bn) }}</option></FormSelect>
                         </FormField>
                         <FormField :label="t('budgetc.amount')" for="bd_amt" :error="manual.errors.amount"><Input id="bd_amt" type="number" min="0" step="0.01" v-model="manual.amount" class="w-40" required /></FormField>
-                        <Button type="submit" variant="outline" :disabled="manual.processing">{{ t('common.save') }}</Button>
+                        <Button v-if="can('construction.budget.manual')" type="submit" variant="outline" :disabled="manual.processing">{{ t('common.save') }}</Button>
                         <span class="text-xs text-muted-foreground">{{ t('budgetc.manual_hint') }}</span>
                     </form>
                 </CardContent>
@@ -162,7 +164,7 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                                 <th class="px-3 py-2 text-right">{{ t('budgetc.actual') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('budgetc.remaining') }}</th>
                                 <th class="min-w-32 px-3 py-2">{{ t('budgetc.used') }}</th>
-                                <th v-if="canEdit && draft" class="px-3 py-2"></th>
+                                <th v-if="project.open && draft && can('construction.budget.manual')" class="px-3 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -176,12 +178,12 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                                     <div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full" :class="bar(l.state)" :style="{ width: Math.min(100, l.percent) + '%' }"></div></div>
                                     <span class="mt-0.5 inline-block rounded-full px-1.5 text-xs" :class="stateBadge(l.state)">{{ l.percent }}%</span>
                                 </td>
-                                <td v-if="canEdit && draft" class="px-3 py-2 text-right"><Button v-if="l.source === 'manual'" size="sm" variant="ghost" @click="editManual(l)">{{ t('common.edit') }}</Button></td>
+                                <td v-if="project.open && draft && can('construction.budget.manual')" class="px-3 py-2 text-right"><Button v-if="l.source === 'manual'" size="sm" variant="ghost" @click="editManual(l)">{{ t('common.edit') }}</Button></td>
                             </tr>
                             <tr v-if="lines.length === 0"><td colspan="7" class="px-3 py-8 text-center text-muted-foreground">{{ t('budgetc.no_lines') }}</td></tr>
                         </tbody>
                         <tfoot v-if="lines.length" class="border-t bg-muted/30 font-medium">
-                            <tr><td class="px-3 py-2">{{ t('boq.total') }}</td><td class="px-3 py-2 text-right">{{ money(total.budget) }}</td><td class="px-3 py-2 text-right">{{ money(total.committed) }}</td><td class="px-3 py-2 text-right">{{ money(total.actual) }}</td><td class="px-3 py-2 text-right">{{ money(total.remaining) }}</td><td></td><td v-if="canEdit && draft"></td></tr>
+                            <tr><td class="px-3 py-2">{{ t('boq.total') }}</td><td class="px-3 py-2 text-right">{{ money(total.budget) }}</td><td class="px-3 py-2 text-right">{{ money(total.committed) }}</td><td class="px-3 py-2 text-right">{{ money(total.actual) }}</td><td class="px-3 py-2 text-right">{{ money(total.remaining) }}</td><td></td><td v-if="project.open && draft && can('construction.budget.manual')"></td></tr>
                         </tfoot>
                     </table>
                 </CardContent>
@@ -197,7 +199,7 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
             <Card v-if="budget && !draft">
                 <CardHeader class="flex-row items-center justify-between">
                     <CardTitle class="text-base">{{ t('budgetc.transfers') }}</CardTitle>
-                    <Button v-if="canEdit && !showTransfer" size="sm" variant="outline" @click="showTransfer = true">{{ t('budgetc.ask_transfer') }}</Button>
+                    <Button v-if="project.open && !showTransfer && can('construction.budget.transfer')" size="sm" variant="outline" @click="showTransfer = true">{{ t('budgetc.ask_transfer') }}</Button>
                 </CardHeader>
                 <CardContent class="space-y-4">
                     <form v-if="showTransfer" class="grid gap-3 rounded-md border p-3 md:grid-cols-4" @submit.prevent="askTransfer">
@@ -225,8 +227,8 @@ const transferErrors = computed(() => Object.values(tf.errors).join(' '));
                             <div class="flex items-center gap-2">
                                 <span class="rounded-full px-2 py-0.5 text-xs" :class="tr.status === 'approved' ? 'bg-green-100 text-green-800' : tr.status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'">{{ t(`budgetc.tr.${tr.status}`) }}</span>
                                 <template v-if="canApprove && tr.status === 'pending'">
-                                    <Button size="sm" @click="decide(tr, 'approve')">{{ t('budgetc.approve_transfer') }}</Button>
-                                    <Button size="sm" variant="outline" @click="decide(tr, 'reject')">{{ t('budgetc.reject') }}</Button>
+<Button v-if="can('construction.budget.decide_transfer')" size="sm" @click="decide(tr, 'approve')">{{ t('budgetc.approve_transfer') }}</Button>
+                            <Button v-if="can('construction.budget.decide_transfer')" size="sm" variant="outline" @click="decide(tr, 'reject')">{{ t('budgetc.reject') }}</Button>
                                 </template>
                             </div>
                         </li>

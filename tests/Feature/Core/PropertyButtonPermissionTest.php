@@ -46,6 +46,7 @@ class PropertyButtonPermissionTest extends TestCase
         $names = collect($props['matrix'])->flatMap(fn ($m) => collect($m['resources'])->flatMap(fn ($r) => array_column($r['permissions'], 'name')));
         foreach ([
             'core.properties.add_building', 'core.properties.add_land', 'core.properties.add_vehicle', 'core.properties.add_other',
+            'core.properties.units',
             'construction.projects.view', 'rental.buildings.view', 'rental.units.view', 'rental.tenants.view',
         ] as $permission) {
             $this->assertContains($permission, $names->all());
@@ -85,6 +86,36 @@ class PropertyButtonPermissionTest extends TestCase
         $this->assertFalse($props['canAdd']['building']);
         $this->assertTrue($props['canAdd']['land']);
         $this->actingAs($user->fresh())->get(route('rental.buildings.create'))->assertForbidden();
+    }
+
+    public function test_units_button_on_properties_follows_user_wise_permission(): void
+    {
+        $user = $this->viewer();
+
+        $props = $this->actingAs($user->fresh())->get(route('core.properties.index'))->assertOk()->inertiaProps();
+        $this->assertFalse($props['canUnits']);
+        $this->actingAs($user->fresh())->get(route('rental.units.index'))->assertForbidden();
+
+        $this->actingAs($this->owner)->get(route('admin.users.permissions', $user))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('matrix', fn ($matrix) => collect($matrix)
+                ->flatMap(fn ($m) => collect($m['resources'])->flatMap(fn ($r) => array_column($r['permissions'], 'name')))
+                ->contains('core.properties.units')));
+
+        $this->actingAs($this->owner)->put(route('admin.users.permissions.update', $user), [
+            'allow' => ['core.properties.units'],
+            'deny' => [],
+        ])->assertRedirect();
+
+        $props = $this->actingAs($user->fresh())->get(route('core.properties.index'))->assertOk()->inertiaProps();
+        $this->assertTrue($props['canUnits']);
+        $this->actingAs($user->fresh())->get(route('rental.units.index'))->assertOk();
+
+        $manager = tap(User::factory()->create(), fn ($u) => $u->assignRole('building_manager'));
+        $manager->permissionOverrides()->create(['permission' => 'core.properties.units', 'effect' => UserPermissionOverride::DENY]);
+
+        $props = $this->actingAs($manager->fresh())->get(route('core.properties.index'))->assertOk()->inertiaProps();
+        $this->assertFalse($props['canUnits']);
     }
 
     public function test_admin_can_save_user_wise_project_building_unit_tenant_permissions(): void

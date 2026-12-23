@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import MeterRow from '@/components/rental/MeterRow.vue';
 import { Button } from '@/components/ui/button';
@@ -52,10 +54,10 @@ const pct = computed(() => (props.progress.total ? Math.round((props.progress.do
                     <h1 class="text-2xl font-semibold">{{ t('meters.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('meters.hint') }}</p>
                 </div>
-                <div v-if="canManage" class="flex flex-wrap gap-2">
-                    <Button as-child variant="outline" size="sm"><Link :href="route('rental.meters.setup.index')">{{ t('meters.setup') }}</Link></Button>
-                    <Button as-child variant="outline" size="sm"><Link :href="route('rental.meters.rates.index')">{{ t('meters.rates') }}</Link></Button>
-                    <Button as-child variant="outline" size="sm"><Link :href="route('rental.meters.reconcile', { building_id: buildingId, month })">{{ t('meters.reconcile') }}</Link></Button>
+                <div v-if="can('rental.meters.setup') || can('rental.meters.rates') || can('rental.meters.reconcile')" class="flex flex-wrap gap-2">
+<Button v-if="can('rental.meters.setup')" as-child variant="outline" size="sm"><Link :href="route('rental.meters.setup.index')">{{ t('meters.setup') }}</Link></Button>
+        <Button v-if="can('rental.meters.rates')" as-child variant="outline" size="sm"><Link :href="route('rental.meters.rates.index')">{{ t('meters.rates') }}</Link></Button>
+        <Button v-if="can('rental.meters.reconcile')" as-child variant="outline" size="sm"><Link :href="route('rental.meters.reconcile', { building_id: buildingId, month })">{{ t('meters.reconcile') }}</Link></Button>
                 </div>
             </div>
 
@@ -78,7 +80,7 @@ const pct = computed(() => (props.progress.total ? Math.round((props.progress.do
 
             <p v-for="type in missingRates" :key="type" class="rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">
                 {{ t('meters.no_tariff', { type: t(`enums.meter_type.${type}`) }) }}
-                <Link v-if="canManage" :href="route('rental.meters.rates.index')" class="ml-1 underline">{{ t('meters.rates') }}</Link>
+                <Link v-if="can('rental.meters.rates')" :href="route('rental.meters.rates.index')" class="ml-1 underline">{{ t('meters.rates') }}</Link>
             </p>
 
             <p v-if="rows.length === 0" class="py-8 text-center text-muted-foreground">{{ t('meters.none') }}</p>

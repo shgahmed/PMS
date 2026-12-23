@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import TaskCard from '@/components/rental/TaskCard.vue';
 import { Button } from '@/components/ui/button';
@@ -50,7 +52,7 @@ const bar = (p: number | null) => (p === null ? 'bg-muted' : p >= 80 ? 'bg-green
                     <p class="text-sm text-muted-foreground">{{ t('checklist.hint') }}</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="canReview" as-child variant="outline"><Link :href="route('rental.checklist.board')">{{ t('checklist.board') }}</Link></Button>
+                    <Button v-if="canReview && can('rental.checklist.board')" as-child variant="outline"><Link :href="route('rental.checklist.board')">{{ t('checklist.board') }}</Link></Button>
                     <Button v-if="canTemplates" as-child variant="outline"><Link :href="route('rental.checklist.templates.index')">{{ t('checklist.templates') }}</Link></Button>
                 </div>
             </div>

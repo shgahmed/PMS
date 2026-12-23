@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
+import ImportExportButtons from '@/components/ImportExportButtons.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -21,7 +24,7 @@ interface Row {
     units_vacant: number;
 }
 
-defineProps<{ buildings: Row[]; canManage: boolean }>();
+defineProps<{ buildings: Row[]; canManage: boolean; canImport?: boolean; canExport?: boolean }>();
 
 const { t } = useI18n();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
@@ -37,9 +40,12 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.buildings') }}</h1>
-                <Button v-if="canManage" as-child>
-                    <Link :href="route('rental.buildings.create')">{{ t('buildings.add') }}</Link>
-                </Button>
+                <div class="flex flex-wrap gap-2">
+                    <ImportExportButtons type="buildings" :can-import="canImport" :can-export="canExport" />
+                    <Button v-if="can('rental.buildings.add')" as-child>
+                        <Link :href="route('rental.buildings.create')">{{ t('buildings.add') }}</Link>
+                    </Button>
+                </div>
             </div>
 
             <Card>

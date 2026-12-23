@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 defineProps<{ active: 'stock' | 'purchasing' | 'receive' | 'issue' | 'count' | 'documents' }>();
 
 const { t } = useI18n();
-const { can } = usePermission();
+const { can, canInventory } = usePermission();
 
 const manage = computed(() => can('core.inventory.manage'));
 
@@ -15,9 +15,9 @@ const tabs = computed(() =>
     [
         { key: 'stock' as const, route: 'core.inventory.index', label: 'inventory.stock', show: manage.value },
         { key: 'purchasing' as const, route: 'core.purchasing.index', label: 'inventory.requisition', show: can('core.purchasing.manage') || manage.value || can('core.inventory.receive') },
-        { key: 'receive' as const, route: 'core.inventory.receive.index', label: 'inventory.receive', show: can('core.inventory.receive') || manage.value },
-        { key: 'issue' as const, route: 'core.inventory.issue.index', label: 'inventory.issue', show: can('core.inventory.issue') || manage.value },
-        { key: 'count' as const, route: 'core.inventory.count.create', label: 'inventory.count', show: can('core.inventory.count') || manage.value },
+        { key: 'receive' as const, route: 'core.inventory.receive.index', label: 'inventory.receive', show: canInventory('core.inventory.receive') },
+        { key: 'issue' as const, route: 'core.inventory.issue.index', label: 'inventory.issue', show: canInventory('core.inventory.issue') },
+        { key: 'count' as const, route: 'core.inventory.count.create', label: 'inventory.count', show: canInventory('core.inventory.count') },
     ].filter((tab) => tab.show),
 );
 </script>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -43,7 +45,7 @@ const remove = (m: Record<string, any>) => confirm(m.readings_count ? t('meters.
                 </div>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.meters.index')">{{ t('meters.sheet') }}</Link></Button>
-                    <Button as-child><Link :href="route('rental.meters.setup.create')">{{ t('meters.add') }}</Link></Button>
+                    <Button v-if="can('rental.meters.add')" as-child><Link :href="route('rental.meters.setup.create')">{{ t('meters.add') }}</Link></Button>
                 </div>
             </div>
 
@@ -84,8 +86,8 @@ const remove = (m: Record<string, any>) => confirm(m.readings_count ? t('meters.
                                     <span class="rounded-full px-2 py-0.5 text-xs" :class="m.is_active ? 'bg-green-100 text-green-800' : 'bg-muted text-muted-foreground'">{{ m.is_active ? t('common.active') : t('common.inactive') }}</span>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="ghost"><Link :href="route('rental.meters.setup.edit', m.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button v-if="m.is_active || !m.readings_count" size="sm" variant="ghost" @click="remove(m)">{{ m.readings_count ? t('meters.deactivate') : t('common.delete') }}</Button>
+                                    <Button v-if="can('rental.meters.edit')" as-child size="sm" variant="ghost"><Link :href="route('rental.meters.setup.edit', m.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="(m.is_active || !m.readings_count) && can('rental.meters.delete')" size="sm" variant="ghost" @click="remove(m)">{{ m.readings_count ? t('meters.deactivate') : t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="meters.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

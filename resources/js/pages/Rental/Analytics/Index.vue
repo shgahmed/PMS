@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -106,7 +108,7 @@ const best = computed(() => {
                     <FormSelect v-model="building" :placeholder="t('common.all_buildings')" @update:model-value="choose">
                         <option v-for="b in buildings" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
                     </FormSelect>
-                    <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
+                    <Button v-if="can('rental.reports.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
                 </div>
             </div>
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -87,7 +89,7 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
                     <h1 class="text-2xl font-semibold">{{ t('vault.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('vault.hint') }}</p>
                 </div>
-                <Button v-if="canManage" as-child><Link :href="route('core.vault.create')">{{ t('vault.add') }}</Link></Button>
+                <Button v-if="can('core.vault.add')" as-child><Link :href="route('core.vault.create')">{{ t('vault.add') }}</Link></Button>
             </div>
 
             <div class="flex flex-wrap gap-2">

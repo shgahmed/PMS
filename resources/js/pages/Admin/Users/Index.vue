@@ -202,7 +202,7 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                             <p class="text-xs text-muted-foreground">{{ t('users.buildings_hint') }}</p>
                         </div>
                         <div class="md:col-span-2">
-                            <Button type="submit" :disabled="form.processing">{{ t('users.add') }}</Button>
+                            <Button v-if="can('core.users.add')" type="submit" :disabled="form.processing">{{ t('users.add') }}</Button>
                         </div>
                     </form>
                 </CardContent>
@@ -242,10 +242,10 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                                                 <div v-if="u.phone" class="text-xs text-muted-foreground">{{ u.phone }}</div>
                                                 <div class="text-xs text-muted-foreground">{{ t('users.last_login') }}: {{ u.last_login_at ?? t('users.never') }}</div>
                                                 <div class="mt-1 flex flex-wrap gap-1">
-                                                    <Button size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="u.is_owner && !isOwner" @click="startEdit(u)">
+                                                    <Button v-if="can('core.users.edit')" size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="u.is_owner && !isOwner" @click="startEdit(u)">
                                                         {{ t('common.edit') }}
                                                     </Button>
-                                                    <Button as-child size="sm" variant="outline" class="h-7 px-2 text-xs">
+                                                    <Button v-if="can('core.users.permissions')" as-child size="sm" variant="outline" class="h-7 px-2 text-xs">
                                                         <Link :href="route('admin.users.permissions', u.id)">
                                                             {{ t('users.permissions') }}
                                                             <span v-if="u.overrides_count" class="ml-1 rounded bg-primary/10 px-1 text-primary">{{ u.overrides_count }}</span>
@@ -299,7 +299,7 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                                 <td class="px-4 py-2">
                                     <div class="flex flex-wrap gap-x-3 gap-y-1">
                                         <label v-for="r in roles" :key="r" class="flex items-center gap-1 text-xs" :class="{ 'opacity-40': !canAssign(r) }">
-                                            <input type="checkbox" :checked="u.roles.includes(r)" :disabled="!canAssign(r)" @change="toggleRole(u, r)" />
+                                            <input type="checkbox" :checked="u.roles.includes(r)" :disabled="!canAssign(r) || !can('core.users.change_roles')" @change="toggleRole(u, r)" />
                                             {{ r }}
                                         </label>
                                     </div>
@@ -308,7 +308,7 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                                     <span v-if="u.sees_all_buildings" class="text-xs text-muted-foreground">{{ t('users.all_buildings') }}</span>
                                     <div v-else class="flex flex-wrap gap-x-3 gap-y-1">
                                         <label v-for="b in buildings" :key="b.id" class="flex items-center gap-1 text-xs">
-                                            <input type="checkbox" :checked="u.building_ids.includes(b.id)" @change="toggleBuilding(u, b.id)" />
+                                            <input type="checkbox" :checked="u.building_ids.includes(b.id)" :disabled="!can('core.users.building_access')" @change="toggleBuilding(u, b.id)" />
                                             {{ b.name }}
                                         </label>
                                         <span v-if="buildings.length === 0" class="text-xs text-muted-foreground">—</span>
@@ -316,6 +316,7 @@ function toggleBuilding(user: UserRow, buildingId: number) {
                                 </td>
                                 <td class="px-4 py-2">
                                     <Button
+                                        v-if="can('core.users.toggle_active')"
                                         size="sm"
                                         :variant="u.is_active ? 'secondary' : 'destructive'"
                                         :disabled="u.id === page.props.auth.user.id"

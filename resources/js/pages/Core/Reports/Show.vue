@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -79,9 +81,9 @@ const periodText = computed(() => (has('period') ? `${props.values.from} - ${pro
                     <p v-if="periodText" class="hidden text-sm print:block">{{ periodText }}</p>
                 </div>
                 <div class="flex flex-wrap gap-2 print:hidden">
-                    <Button as-child variant="outline"><a :href="exportUrl('xlsx')">{{ t('reportcenter.excel') }}</a></Button>
-                    <Button as-child variant="outline"><a :href="exportUrl('csv')">CSV</a></Button>
-                    <Button variant="outline" @click="print">{{ t('reportcenter.pdf') }}</Button>
+                    <Button v-if="can('core.reports.export')" as-child variant="outline"><a :href="exportUrl('xlsx')">{{ t('reportcenter.excel') }}</a></Button>
+                    <Button v-if="can('core.reports.export')" as-child variant="outline"><a :href="exportUrl('csv')">CSV</a></Button>
+                    <Button v-if="can('core.reports.export')" variant="outline" @click="print">{{ t('reportcenter.pdf') }}</Button>
                     <Button as-child variant="ghost"><Link :href="route('core.reports.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>

@@ -4,6 +4,7 @@ namespace Modules\Rental\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,10 +21,20 @@ class UnitController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly MasterDataService $master) {}
+    public function __construct(
+        private readonly MasterDataService $master,
+        private readonly \Modules\Core\Services\AttachedDocumentService $attachments,
+    ) {}
+
+    /** Units can be opened with the rental view permission or the Properties page Units button permission. */
+    private function authorizeView(Request $request): void
+    {
+        abort_unless($request->user()->can('rental.units.view') || $request->user()->can('core.properties.units'), 403);
+    }
 
     public function index(Request $request): Response
     {
+        $this->authorizeView($request);
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
 
         $units = Unit::query()
@@ -58,11 +69,14 @@ class UnitController
             'buildings' => $this->buildingOptions($request, withFloors: false),
             'statuses' => Unit::STATUSES,
             'canManage' => $request->user()->can('rental.units.manage'),
+            'canImport' => $request->user()->can('rental.units.import'),
+            'canExport' => $request->user()->can('rental.units.export'),
         ]);
     }
 
     public function show(Request $request, Unit $unit): Response
     {
+        $this->authorizeView($request);
         $this->authorizeBuilding($request, $unit->building_id);
         $unit->load(['building:id,name,code', 'floor:id,name,level_no']);
 
@@ -98,6 +112,11 @@ class UnitController
             ],
             'leases' => $leases,
             'canManage' => $request->user()->can('rental.units.manage'),
+            'documents' => $this->attachments->list('unit', $unit->id),
+            'documentTypes' => $this->attachments->types(),
+            'attachmentOwner' => 'unit',
+            'attachmentId' => $unit->id,
+            'canUploadDocuments' => $request->user()->can('rental.units.manage'),
         ]);
     }
 
@@ -108,6 +127,7 @@ class UnitController
             'buildings' => $this->buildingOptions($request),
             'options' => $this->options(),
             'defaultBuildingId' => $request->integer('building_id') ?: null,
+            'documentTypes' => $this->attachments->types(),
         ]);
     }
 
@@ -116,7 +136,13 @@ class UnitController
         $data = $this->validated($request);
         $data['vacant_since'] = $data['status'] === 'vacant' ? now()->toDateString() : null;
 
-        Unit::create($data);
+        $documents = $this->attachments->validated($request);
+        $unit = DB::transaction(function () use ($data, $documents, $request) {
+            $unit = Unit::create($data);
+            $this->attachments->store('unit', $unit->id, $documents, $request->user());
+
+            return $unit;
+        });
 
         return redirect()->route('rental.units.index')->with('success', 'Unit created.');
     }
@@ -133,6 +159,8 @@ class UnitController
             'buildings' => $this->buildingOptions($request),
             'options' => $this->options(),
             'defaultBuildingId' => null,
+            'documentTypes' => $this->attachments->types(),
+            'documents' => $this->attachments->list('unit', $unit->id),
         ]);
     }
 
@@ -153,7 +181,11 @@ class UnitController
             $data['vacant_since'] = null;
         }
 
-        $unit->update($data);
+        $documents = $this->attachments->validated($request);
+        DB::transaction(function () use ($unit, $data, $documents, $request) {
+            $unit->update($data);
+            $this->attachments->store('unit', $unit->id, $documents, $request->user());
+        });
 
         return redirect()->route('rental.units.index')->with('success', 'Unit updated.');
     }

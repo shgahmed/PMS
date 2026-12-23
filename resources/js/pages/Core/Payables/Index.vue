@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -83,7 +85,7 @@ const tone: Record<string, string> = {
                     <h1 class="text-2xl font-semibold">{{ t('nav.core.payables') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('payables.subtitle') }}</p>
                 </div>
-                <Button as-child><Link :href="route('core.payables.create')">{{ t('payables.add') }}</Link></Button>
+                <Button v-if="can('core.payables.add')" as-child><Link :href="route('core.payables.create')">{{ t('payables.add') }}</Link></Button>
             </div>
 
             <div class="grid gap-3 md:grid-cols-3">

@@ -107,9 +107,9 @@ const revise = () => router.post(route('construction.projects.boq.revise', props
                     <select class="h-9 rounded-md border bg-background px-2 text-sm" :value="version.id" @change="pick">
                         <option v-for="v in versions" :key="v.id" :value="v.id">{{ v.label }} ({{ v.at }})</option>
                     </select>
-                    <Button v-if="editable" size="sm" @click="open(null)">{{ t('boq.add_item') }}</Button>
-                    <Button v-if="editable" as-child size="sm" variant="outline"><Link :href="route('construction.projects.boq.import', project.id)">{{ t('boq.import') }}</Link></Button>
-                    <Button as-child size="sm" variant="outline"><a :href="route('construction.projects.boq.export', { project: project.id, version: version.id })">{{ t('boq.export') }}</a></Button>
+                    <Button v-if="editable && can('construction.boq.add')" size="sm" @click="open(null)">{{ t('boq.add_item') }}</Button>
+                    <Button v-if="editable && can('construction.boq.import')" as-child size="sm" variant="outline"><Link :href="route('construction.projects.boq.import', project.id)">{{ t('boq.import') }}</Link></Button>
+                    <Button v-if="can('construction.boq.export')" as-child size="sm" variant="outline"><a :href="route('construction.projects.boq.export', { project: project.id, version: version.id })">{{ t('boq.export') }}</a></Button>
                     <Button v-if="can('construction.budget.view')" as-child size="sm" variant="outline"><Link :href="route('construction.projects.budget', project.id)">{{ t('boq.budget') }}</Link></Button>
                 </div>
             </div>
@@ -119,7 +119,7 @@ const revise = () => router.post(route('construction.projects.boq.revise', props
             <div v-else-if="frozenByBudget" class="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 <span class="flex-1">{{ t('boq.frozen') }}</span>
                 <input v-model="note" :placeholder="t('boq.revision_note')" maxlength="250" class="h-8 rounded-md border bg-background px-2 text-foreground" />
-                <Button size="sm" @click="revise">{{ t('boq.revise') }}</Button>
+                <Button v-if="can('construction.boq.revise')" size="sm" @click="revise">{{ t('boq.revise') }}</Button>
             </div>
             <p v-if="version.note" class="text-sm text-muted-foreground">{{ version.label }}: {{ version.note }}</p>
 
@@ -207,8 +207,8 @@ const revise = () => router.post(route('construction.projects.boq.revise', props
                                 <td class="px-3 py-2 text-right">{{ money(i.rate) }}</td>
                                 <td class="px-3 py-2 text-right font-medium">{{ money(i.amount) }}</td>
                                 <td v-if="editable" class="whitespace-nowrap px-3 py-2 text-right">
-                                    <Button size="sm" variant="outline" @click="open(i)">{{ t('common.edit') }}</Button>
-                                    <Button size="sm" variant="ghost" class="text-red-600" @click="remove(i)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('construction.boq.edit')" size="sm" variant="outline" @click="open(i)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('construction.boq.delete')" size="sm" variant="ghost" class="text-red-600" @click="remove(i)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="shown.length === 0"><td colspan="8" class="px-3 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
 import { Button } from '@/components/ui/button';
@@ -53,7 +55,7 @@ const query = computed(() => Object.fromEntries(Object.entries(f).filter(([, v])
                     <h1 class="text-2xl font-semibold">{{ t('nav.core.ledger') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('ledger.cash_help') }}</p>
                 </div>
-                <Button v-if="can.manage" as-child><Link :href="route('core.ledger.transfer')">{{ t('ledger.transfer') }}</Link></Button>
+                <Button v-if="canPermission('core.ledger.transfer')" as-child><Link :href="route('core.ledger.transfer')">{{ t('ledger.transfer') }}</Link></Button>
             </div>
             <LedgerTabs active="cash" />
 

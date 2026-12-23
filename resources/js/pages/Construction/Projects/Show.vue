@@ -158,7 +158,7 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                     <p class="text-sm text-muted-foreground">{{ project.code }} · {{ project.building }}<span v-if="project.building_address"> · {{ project.building_address }}</span></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button as-child><Link :href="route('construction.projects.schedule', project.id)">{{ t('cons.schedule') }}</Link></Button>
+                    <Button v-if="can('construction.projects.open_schedule')" as-child><Link :href="route('construction.projects.schedule', project.id)">{{ t('cons.schedule') }}</Link></Button>
                     <Button v-if="can('construction.boq.manage')" as-child variant="outline"><Link :href="route('construction.projects.boq', project.id)">{{ t('boq.title') }}</Link></Button>
                     <Button v-if="can('construction.budget.view')" as-child variant="outline"><Link :href="route('construction.projects.budget', project.id)">{{ t('budgetc.title') }}</Link></Button>
                     <Button v-if="can('construction.materials.view')" as-child variant="outline"><Link :href="route('construction.projects.materials', project.id)">{{ t('mat.title') }}</Link></Button>
@@ -169,7 +169,7 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                     <Button v-if="can('construction.planning.manage')" as-child variant="outline"><Link :href="route('construction.projects.control', project.id)">{{ t('ctl.title') }}</Link></Button>
                     <Button v-if="can('construction.handover.perform') && (project.status === 'completed' || project.status === 'handed_over')" as-child variant="outline"><Link :href="route('construction.projects.handover', project.id)">{{ t('ho.title') }}</Link></Button>
                     <Button v-if="can('construction.reports.view')" as-child variant="outline"><Link :href="route('construction.projects.reports', project.id)">{{ t('cdash.reports') }}</Link></Button>
-                    <Button v-if="canManage" as-child variant="outline"><Link :href="route('construction.projects.edit', project.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="can('construction.projects.edit')" as-child variant="outline"><Link :href="route('construction.projects.edit', project.id)">{{ t('common.edit') }}</Link></Button>
                 </div>
             </div>
 
@@ -202,7 +202,7 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                 <Card>
                     <CardHeader><CardTitle class="text-base">{{ t('cons.status_change') }}</CardTitle></CardHeader>
                     <CardContent>
-                        <form v-if="canManage" class="grid gap-2" @submit.prevent="changeStatus">
+                        <form v-if="can('construction.projects.change_status')" class="grid gap-2" @submit.prevent="changeStatus">
                             <FormSelect v-model="status.status"><option v-for="s in settable" :key="s" :value="s">{{ t(`cons.status.${s}`) }}</option></FormSelect>
                             <label v-if="canForce && status.status === 'active' && pending.length" class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="status.force" /> {{ t('cons.force') }}</label>
                             <p v-if="status.errors.status" class="text-sm text-red-600">{{ status.errors.status }}</p>
@@ -229,7 +229,7 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
             <Card>
                 <CardHeader class="flex-row items-center justify-between">
                     <CardTitle class="text-base">{{ t('cons.approvals') }}</CardTitle>
-                    <Button v-if="canManage && editing === null" size="sm" variant="outline" @click="openApproval(null)">{{ t('cons.add_approval') }}</Button>
+                    <Button v-if="can('construction.projects.add_approval') && editing === null" size="sm" variant="outline" @click="openApproval(null)">{{ t('cons.add_approval') }}</Button>
                 </CardHeader>
                 <CardContent class="space-y-4">
                     <form v-if="editing !== null" class="grid gap-3 rounded-md border p-3 md:grid-cols-4" @submit.prevent="saveApproval">
@@ -275,10 +275,8 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                                         </td>
                                         <td class="whitespace-nowrap py-2 pl-3 text-right">
                                             <Button v-if="a.vault_document_id && canVault" as-child size="sm" variant="ghost"><Link :href="route('core.vault.show', a.vault_document_id)">{{ t('cons.paper') }}</Link></Button>
-                                            <template v-if="canManage">
-                                                <Button size="sm" variant="outline" @click="openApproval(a)">{{ t('common.edit') }}</Button>
-                                                <Button size="sm" variant="ghost" class="text-red-600" @click="removeApproval(a)">{{ t('common.delete') }}</Button>
-                                            </template>
+                                            <Button v-if="can('construction.projects.edit_approval')" size="sm" variant="outline" @click="openApproval(a)">{{ t('common.edit') }}</Button>
+                                                <Button v-if="can('construction.projects.delete_approval')" size="sm" variant="ghost" class="text-red-600" @click="removeApproval(a)">{{ t('common.delete') }}</Button>
                                         </td>
                                     </tr>
                                     <tr v-if="s.rows.length === 0"><td class="py-2 text-muted-foreground">{{ t('common.no_data') }}</td></tr>
@@ -299,11 +297,11 @@ const docBadge = (s: string) => ({ none: 'bg-muted text-muted-foreground', valid
                                     <div class="font-medium">{{ s.name }}<span class="ml-2 text-xs font-normal text-muted-foreground">{{ t(`cons.role.${s.role}`) }}</span></div>
                                     <div class="text-xs text-muted-foreground">{{ [s.company, s.phone, s.email, s.note].filter(Boolean).join(' · ') }}</div>
                                 </div>
-                                <Button v-if="canManage" size="sm" variant="ghost" class="text-red-600" @click="removeParty(s.id)">{{ t('common.delete') }}</Button>
+                                <Button v-if="can('construction.projects.delete_party')" size="sm" variant="ghost" class="text-red-600" @click="removeParty(s.id)">{{ t('common.delete') }}</Button>
                             </li>
                             <li v-if="stakeholders.length === 0" class="py-2 text-muted-foreground">{{ t('common.no_data') }}</li>
                         </ul>
-                        <form v-if="canManage" class="grid gap-2 border-t pt-3 md:grid-cols-2" @submit.prevent="addParty">
+                        <form v-if="can('construction.projects.add_party')" class="grid gap-2 border-t pt-3 md:grid-cols-2" @submit.prevent="addParty">
                             <FormField :label="t('cons.role_label')" for="s_role" :error="sf.errors.role">
                                 <FormSelect id="s_role" v-model="sf.role"><option v-for="r in roles" :key="r" :value="r">{{ t(`cons.role.${r}`) }}</option></FormSelect>
                             </FormField>

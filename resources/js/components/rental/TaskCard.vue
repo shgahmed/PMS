@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useForm } from '@inertiajs/vue3';
@@ -79,12 +81,12 @@ const verify = () => verifyForm.post(route('rental.checklist.verify', x.value.id
 
             <div class="flex shrink-0 flex-col gap-1 sm:flex-row">
                 <template v-if="x.can_work && !mode">
-                    <Button size="sm" :disabled="form.processing" @click="quickDone">{{ t('checklist.mark_done') }}</Button>
-                    <Button size="sm" variant="ghost" @click="mode = 'skip'">{{ t('checklist.skip') }}</Button>
+                    <Button v-if="can('rental.checklist.complete')" size="sm" :disabled="form.processing" @click="quickDone">{{ t('checklist.mark_done') }}</Button>
+                    <Button v-if="can('rental.checklist.skip')" size="sm" variant="ghost" @click="mode = 'skip'">{{ t('checklist.skip') }}</Button>
                 </template>
                 <template v-if="x.can_review && !mode">
-                    <Button size="sm" @click="mode = 'verify'">{{ t('checklist.verify') }}</Button>
-                    <Button size="sm" variant="outline" @click="mode = 'send_back'">{{ t('checklist.send_back') }}</Button>
+                    <Button v-if="can('rental.checklist.verify')" size="sm" @click="mode = 'verify'">{{ t('checklist.verify') }}</Button>
+                    <Button v-if="can('rental.checklist.send_back')" size="sm" variant="outline" @click="mode = 'send_back'">{{ t('checklist.send_back') }}</Button>
                 </template>
             </div>
         </div>

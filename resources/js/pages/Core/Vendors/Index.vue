@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -55,8 +57,8 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.vendors') }} <span class="text-sm text-muted-foreground">({{ vendors.total }})</span></h1>
                 <div class="flex gap-2">
-                    <Button as-child variant="outline"><Link :href="route('core.contracts.index')">{{ t('contracts.title') }}</Link></Button>
-                    <Button as-child><Link :href="route('core.vendors.create')">{{ t('vendors.add') }}</Link></Button>
+<Button v-if="can('core.vendors.open_contracts')" as-child variant="outline"><Link :href="route('core.contracts.index')">{{ t('contracts.title') }}</Link></Button>
+            <Button v-if="can('core.vendors.add')" as-child><Link :href="route('core.vendors.create')">{{ t('vendors.add') }}</Link></Button>
                 </div>
             </div>
 
@@ -93,9 +95,9 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                                 <td class="px-4 py-2 text-right">{{ r.expense_count }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(r.expense_total) }}</td>
                                 <td class="flex justify-end gap-1 px-4 py-2">
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.vendors.ledger', r.id)">{{ t('payables.ledger') }}</Link></Button>
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.vendors.edit', r.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('core.vendors.ledger')" as-child size="sm" variant="outline"><Link :href="route('core.vendors.ledger', r.id)">{{ t('payables.ledger') }}</Link></Button>
+                                    <Button v-if="can('core.vendors.edit')" as-child size="sm" variant="outline"><Link :href="route('core.vendors.edit', r.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="can('core.vendors.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="vendors.data.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import { usePermission } from '@/composables/usePermission';
 import { Input } from '@/components/ui/input';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -8,6 +9,7 @@ import { useI18n } from 'vue-i18n';
 const props = defineProps<{ row: Record<string, any>; month: string; today: string }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const r = computed(() => props.row);
 const editing = ref(false);
 const locked = computed(() => r.value.billed || r.value.closed);
@@ -68,7 +70,7 @@ const flagCls: Record<string, string> = { high: 'bg-red-100 text-red-800', zero:
             <span v-if="r.reading.flag" class="rounded-full px-2 py-0.5 text-xs" :class="flagCls[r.reading.flag]">{{ t(`meters.flag_${r.reading.flag}`) }}</span>
             <a v-if="r.reading.has_photo" :href="route('rental.meters.readings.photo', r.reading.id)" target="_blank" rel="noopener" class="text-xs underline">{{ t('checklist.photo') }}</a>
             <span v-if="r.billed" class="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">{{ t('meters.billed') }}</span>
-            <Button v-else-if="!r.closed" size="sm" variant="ghost" @click="editing = true">{{ t('common.edit') }}</Button>
+            <Button v-else-if="!r.closed && can('rental.meters.save_readings')" size="sm" variant="ghost" @click="editing = true">{{ t('common.edit') }}</Button>
         </div>
         <p v-else-if="locked && !r.reading" class="mt-2 border-t pt-2 text-sm text-muted-foreground">{{ t('meters.closed') }}</p>
 

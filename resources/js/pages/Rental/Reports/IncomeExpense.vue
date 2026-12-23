@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,7 +50,7 @@ const print = () => window.print();
         <div class="flex flex-col gap-4 p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('reports.income_expense') }}</h1>
-                <Button variant="outline" class="print:hidden" @click="print">{{ t('common.print') }}</Button>
+                <Button v-if="can('rental.reports.print')" variant="outline" class="print:hidden" @click="print">{{ t('common.print') }}</Button>
             </div>
 
             <div class="grid gap-3 md:grid-cols-3 print:hidden">

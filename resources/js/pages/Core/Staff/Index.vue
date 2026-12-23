@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import StaffTabs from '@/components/staff/StaffTabs.vue';
@@ -66,7 +68,7 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.staff') }} <span class="text-sm text-muted-foreground">({{ staff.total }})</span></h1>
-                <Button as-child><Link :href="route('core.staff.create')">{{ t('staff.add') }}</Link></Button>
+                <Button v-if="can('core.staff.add')" as-child><Link :href="route('core.staff.create')">{{ t('staff.add') }}</Link></Button>
             </div>
             <StaffTabs active="staff" />
 
@@ -102,8 +104,8 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                                 <td v-if="canPay" class="px-4 py-2 text-right">{{ money(r.salary ?? 0) }}<span class="text-xs text-muted-foreground"> / {{ r.salary_type === 'daily' ? t('staff.per_day') : t('staff.per_month') }}</span></td>
                                 <td v-if="canPay" class="px-4 py-2 text-right" :class="(r.advance_due ?? 0) > 0 ? 'text-amber-700' : 'text-muted-foreground'">{{ (r.advance_due ?? 0) > 0 ? money(r.advance_due ?? 0) : '' }}</td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.staff.edit', r.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('core.staff.edit')" as-child size="sm" variant="outline"><Link :href="route('core.staff.edit', r.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="can('core.staff.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="staff.data.length === 0"><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

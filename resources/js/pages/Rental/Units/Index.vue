@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import FormSelect from '@/components/FormSelect.vue';
+import { usePermission } from '@/composables/usePermission';
+import ImportExportButtons from '@/components/ImportExportButtons.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -30,9 +32,12 @@ const props = defineProps<{
     buildings: { id: number; code: string; name: string }[];
     statuses: string[];
     canManage: boolean;
+    canImport?: boolean;
+    canExport?: boolean;
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('nav.rental.units'), href: '/rental/units' },
@@ -67,9 +72,9 @@ const remove = (id: number) => {
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.units') }} <span class="text-sm text-muted-foreground">({{ units.total }})</span></h1>
-                <div v-if="canManage" class="flex gap-2">
-                    <Button as-child variant="outline"><Link :href="route('rental.import.show', 'units')">{{ t('import.button') }}</Link></Button>
-                    <Button as-child>
+                <div class="flex flex-wrap gap-2">
+                    <ImportExportButtons type="units" :can-import="canImport" :can-export="canExport" />
+                    <Button v-if="can('rental.units.add')" as-child>
                         <Link :href="route('rental.units.create', f.building_id ? { building_id: f.building_id } : {})">{{ t('units.add') }}</Link>
                     </Button>
                 </div>
@@ -111,7 +116,7 @@ const remove = (id: number) => {
                                 <th class="px-4 py-2 text-right">{{ t('units.size') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('units.base_rent') }}</th>
                                 <th class="px-4 py-2">{{ t('common.status') }}</th>
-                                <th v-if="canManage" class="px-4 py-2"></th>
+                                <th class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -137,11 +142,16 @@ const remove = (id: number) => {
                                         {{ t(`enums.unit_status.${u.status}`) }}
                                     </span>
                                 </td>
-                                <td v-if="canManage" class="flex justify-end gap-1 px-4 py-2">
-                                    <Button as-child size="sm" variant="outline">
+                                <td class="px-4 py-2">
+                                  <div class="flex justify-end gap-1">
+                                    <Button v-if="can('rental.units.documents')" as-child size="sm" variant="outline">
+                                        <Link :href="route('rental.units.show', u.id) + '#documents'">{{ t('props.documents') }}</Link>
+                                    </Button>
+                                    <Button v-if="can('rental.units.edit')" as-child size="sm" variant="outline">
                                         <Link :href="route('rental.units.edit', u.id)">{{ t('common.edit') }}</Link>
                                     </Button>
-                                    <Button size="sm" variant="ghost" @click="remove(u.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('rental.units.delete')" size="sm" variant="ghost" @click="remove(u.id)">{{ t('common.delete') }}</Button>
+                                  </div>
                                 </td>
                             </tr>
                             <tr v-if="units.data.length === 0">

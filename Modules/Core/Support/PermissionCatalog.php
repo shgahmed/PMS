@@ -13,6 +13,21 @@ class PermissionCatalog
     /** @return array<string, list<string>> module => permission suffixes */
     public static function permissions(): array
     {
+        $permissions = self::basePermissions();
+
+        foreach (array_keys(ButtonPermissions::grants()) as $name) {
+            [$module, $suffix] = explode('.', $name, 2);
+            if (isset($permissions[$module]) && ! in_array($suffix, $permissions[$module], true)) {
+                $permissions[$module][] = $suffix;
+            }
+        }
+
+        return $permissions;
+    }
+
+    /** @return array<string, list<string>> module => permission suffixes */
+    private static function basePermissions(): array
+    {
         return [
             'core' => [
                 'users.manage', 'roles.manage', 'settings.manage', 'audit.view',
@@ -30,12 +45,47 @@ class PermissionCatalog
                 'vault.view', 'vault.manage',
                 'properties.view', 'properties.manage',
                 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other',
+                'properties.units',
+                'properties.import_land', 'properties.export_land',
+                'properties.import_vehicle', 'properties.export_vehicle',
+                'properties.import_machine', 'properties.export_machine',
+                'properties.edit', 'properties.delete', 'properties.open_building',
+                'properties.document_download', 'properties.document_upload',
+                'vault.edit', 'vault.delete', 'vault.download', 'vault.upload',
+                'vendors.edit', 'vendors.delete',
+                'contracts.edit', 'contracts.delete', 'contracts.download',
+                'recurring.edit', 'recurring.delete',
+                'investors.edit', 'investors.delete',
+                'inventory.edit', 'inventory.delete',
+                'ledger.edit', 'ledger.delete',
+                'reports.export',
+                'ledger.print',
+                'purchasing.print',
+                'payroll.print',
+                'inventory.print',
             ],
             'rental' => [
-                'buildings.view', 'buildings.manage',
-                'units.view', 'units.manage',
-                'tenants.view', 'tenants.manage',
+                'buildings.view', 'buildings.manage', 'buildings.import', 'buildings.export',
+                'buildings.edit', 'buildings.delete', 'buildings.add_floor', 'buildings.delete_floor', 'buildings.units',
+                'buildings.document_download', 'buildings.document_upload',
+                'units.view', 'units.manage', 'units.import', 'units.export',
+                'units.edit', 'units.delete', 'units.documents', 'units.building',
+                'units.document_download', 'units.document_upload',
+                'tenants.view', 'tenants.manage', 'tenants.import', 'tenants.export',
+                'tenants.edit', 'tenants.delete', 'tenants.documents', 'tenants.kyc_documents',
+                'tenants.whatsapp', 'tenants.due', 'tenants.complaints',
+                'tenants.document_download', 'tenants.document_upload',
+                'tenants.kyc_upload', 'tenants.kyc_review', 'tenants.kyc_delete',
                 'leases.view', 'leases.manage',
+                'leases.add', 'leases.renewals', 'leases.activate', 'leases.renew', 'leases.terminate', 'leases.move_out',
+                'bills.print', 'bills.whatsapp',
+                'payments.print',
+                'due.whatsapp', 'due.print',
+                'reports.print',
+                'notices.edit', 'notices.delete',
+                'income.delete',
+                'assets.edit', 'assets.delete',
+                'messages.whatsapp',
                 'bills.view', 'bills.generate',
                 'payments.view', 'payments.receive', 'payments.reverse',
                 'due.view',
@@ -49,7 +99,12 @@ class PermissionCatalog
             ],
             'construction' => [
                 'projects.view', 'projects.manage',
-                'boq.manage',
+                'projects.edit', 'projects.delete',
+                'boq.manage', 'boq.edit', 'boq.delete', 'boq.export',
+                'schedule.edit', 'schedule.delete',
+                'workorders.edit',
+                'materials.edit',
+                'labour.edit',
                 'budget.view', 'budget.approve',
                 'materials.view', 'materials.manage',
                 'workorders.view', 'workorders.manage', 'measurements.record', 'measurements.certify', 'rabills.approve',
@@ -119,6 +174,28 @@ class PermissionCatalog
     /** @return array<string, list<string>> role => full permission names */
     public static function roles(): array
     {
+        $roles = self::baseRoles();
+
+        foreach ($roles as $role => $permissions) {
+            if ($role === 'owner') {
+                $roles[$role] = self::all();
+
+                continue;
+            }
+            foreach (ButtonPermissions::grants() as $button => $sources) {
+                if (array_intersect($sources, $permissions) && ! in_array($button, $permissions, true)) {
+                    $permissions[] = $button;
+                }
+            }
+            $roles[$role] = $permissions;
+        }
+
+        return $roles;
+    }
+
+    /** @return array<string, list<string>> role => full permission names */
+    private static function baseRoles(): array
+    {
         $coreAdmin = ['users.manage', 'roles.manage', 'settings.manage', 'ledger.reopen', 'investors.portal'];   // only the owner opens a closed month again
 
         return [
@@ -137,9 +214,10 @@ class PermissionCatalog
             ),
 
             'building_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'staff.manage', 'purchasing.manage', 'requisitions.dept', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other']),
+                self::module('core', ['expenses.view', 'expenses.create', 'pettycash.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'staff.manage', 'purchasing.manage', 'requisitions.dept', 'attendance.self', 'budget.view', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other', 'properties.units',
+                    'properties.import_land', 'properties.export_land', 'properties.import_vehicle', 'properties.export_vehicle', 'properties.import_machine', 'properties.export_machine']),
                 self::module('rental', [
-                    'buildings.view', 'units.view', 'tenants.view', 'tenants.manage', 'leases.view', 'leases.manage',
+                    'buildings.view', 'buildings.import', 'buildings.export', 'units.view', 'tenants.view', 'tenants.manage', 'tenants.import', 'tenants.export', 'leases.view', 'leases.manage',
                     'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'due.view', 'income.view', 'income.manage',
                     'checklist.view', 'checklist.fill', 'checklist.review', 'checklist.templates',
                     'complaints.view', 'complaints.create', 'complaints.manage', 'meters.entry', 'meters.manage',
@@ -149,7 +227,7 @@ class PermissionCatalog
             ),
 
             'caretaker' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'attendance.self']),
+                self::module('core', ['expenses.view', 'expenses.create', 'attendance.self', 'properties.units']),
                 self::module('rental', [
                     'units.view', 'tenants.view', 'leases.view', 'bills.view', 'payments.view', 'payments.receive',
                     'checklist.view', 'checklist.fill', 'complaints.view', 'complaints.create', 'meters.entry',
@@ -161,9 +239,10 @@ class PermissionCatalog
             'cleaner' => array_merge(self::module('core', ['attendance.self']), self::module('rental', ['checklist.view', 'checklist.fill'])),
 
             'project_manager' => array_merge(
-                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other', 'reports.view']),
+                self::module('core', ['expenses.view', 'expenses.create', 'vendors.manage', 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count', 'purchasing.manage', 'requisitions.dept', 'documents.manage', 'vault.view', 'vault.manage', 'properties.view', 'properties.manage', 'properties.add_building', 'properties.add_land', 'properties.add_vehicle', 'properties.add_other', 'properties.units',
+                'properties.import_land', 'properties.export_land', 'properties.import_vehicle', 'properties.export_vehicle', 'properties.import_machine', 'properties.export_machine', 'reports.view']),
                 // the budget is approved by the top, not by the person who spends it
-                self::module('construction', array_values(array_diff(self::permissions()['construction'], ['budget.approve']))),
+                self::module('construction', array_values(array_diff(self::permissions()['construction'], ['budget.approve', 'budget.reopen', 'budget.decide_transfer']))),
             ),
 
             'site_engineer' => array_merge(

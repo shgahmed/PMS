@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -109,7 +111,7 @@ const submit = () => {
                     <h1 class="text-2xl font-semibold">{{ t('nav.admin.organization') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('org.hint') }}</p>
                 </div>
-                <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                <Button v-if="can('core.settings.save_organization')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
             </div>
 
             <Card>

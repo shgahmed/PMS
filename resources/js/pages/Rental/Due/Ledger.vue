@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -34,7 +36,7 @@ const print = () => window.print();
                     <h1 class="text-2xl font-semibold">{{ t('due.ledger') }}</h1>
                     <p class="text-sm">{{ tenant.name }} ({{ tenant.phone }})</p>
                 </div>
-                <Button variant="outline" class="print:hidden" @click="print">{{ t('common.print') }}</Button>
+                <Button v-if="can('rental.due.print')" variant="outline" class="print:hidden" @click="print">{{ t('common.print') }}</Button>
             </div>
 
             <Card>

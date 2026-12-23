@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -119,14 +121,14 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- Equipment -->
             <template v-if="tab === 'equipment'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_equipment')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('ctl.name')"><Input v-model="eqForm.name" /></FormField>
                         <FormField :label="t('ctl.type')"><FormSelect v-model="eqForm.type"><option v-for="x in types" :key="x" :value="x">{{ t(`ctl.eq_types.${x}`) }}</option></FormSelect></FormField>
                         <FormField :label="t('ctl.ownership')"><FormSelect v-model="eqForm.ownership"><option v-for="x in ownerships" :key="x" :value="x">{{ t(`ctl.ownerships.${x}`) }}</option></FormSelect></FormField>
                         <FormField v-if="eqForm.ownership === 'rented'" :label="t('ctl.rent_rate')"><Input type="number" v-model="eqForm.rent_rate" /></FormField>
                         <FormField v-if="eqForm.ownership === 'rented'" :label="t('ctl.rent_basis')"><FormSelect v-model="eqForm.rent_basis"><option v-for="x in bases" :key="x" :value="x">{{ x }}</option></FormSelect></FormField>
-                        <div class="flex items-end"><Button :disabled="eqForm.processing" @click="saveEq">{{ t('ctl.add_equipment') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.planning.add_equipment')" :disabled="eqForm.processing" @click="saveEq">{{ t('ctl.add_equipment') }}</Button></div>
                     </CardContent>
                 </Card>
                 <p v-if="rent_cost" class="text-sm text-muted-foreground">{{ t('ctl.rent_cost') }}: {{ money(rent_cost) }}</p>
@@ -143,10 +145,10 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                                     <td class="px-4 py-2">{{ t(`ctl.eq_types.${e.type}`) }}</td>
                                     <td class="px-4 py-2">{{ t(`ctl.ownerships.${e.ownership}`) }}</td>
                                     <td class="px-4 py-2 text-right">{{ e.hours }}</td>
-                                    <td class="px-4 py-2" v-if="canManage && e.status === 'active'">
+                                    <td class="px-4 py-2" v-if="project.open && e.status === 'active' && can('construction.planning.log_usage')">
                                         <div class="flex flex-wrap gap-1">
                                             <Input type="number" class="w-20" v-model="usageForm.hours" />
-                                            <Button size="sm" variant="outline" @click="logUsage(e.id)">{{ t('ctl.log_usage') }}</Button>
+                                            <Button v-if="can('construction.planning.log_usage')" size="sm" variant="outline" @click="logUsage(e.id)">{{ t('ctl.log_usage') }}</Button>
                                         </div>
                                     </td>
                                 </tr>
@@ -155,7 +157,7 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                         </table>
                     </CardContent>
                 </Card>
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.settle_rent')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('ctl.period_from')"><Input type="date" v-model="settleForm.period_from" /></FormField>
                         <FormField :label="t('ctl.period_to')"><Input type="date" v-model="settleForm.period_to" /></FormField>
@@ -166,7 +168,7 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                         </FormField>
                         <FormField :label="t('ctl.fuel_rate')"><Input type="number" v-model="settleForm.fuel_rate" :placeholder="t('ctl.fuel_rate_hint')" /></FormField>
                         <FormField :label="t('ctl.notes')"><Input v-model="settleForm.notes" /></FormField>
-                        <div class="flex items-end"><Button :disabled="settleForm.processing" @click="settleRent">{{ t('ctl.settle_rent') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.planning.settle_rent')" :disabled="settleForm.processing" @click="settleRent">{{ t('ctl.settle_rent') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card v-if="rent_settlements?.length">
@@ -195,13 +197,13 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- VO -->
             <template v-else-if="tab === 'vo'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_vo')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
                         <FormField :label="t('ctl.description')" class="sm:col-span-2"><textarea v-model="voForm.description" rows="2" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" /></FormField>
                         <FormField :label="t('ctl.cost_impact')"><Input type="number" v-model="voForm.cost_impact" /></FormField>
                         <FormField :label="t('ctl.time_impact')"><Input type="number" v-model="voForm.time_impact_days" /></FormField>
                         <FormField :label="t('ctl.category')"><FormSelect v-model="voForm.category_id"><option value="">{{ t('ctl.contingency') }}</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option></FormSelect></FormField>
-                        <div class="flex items-end"><Button :disabled="voForm.processing" @click="saveVo">{{ t('ctl.new_vo') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.planning.add_vo')" :disabled="voForm.processing" @click="saveVo">{{ t('ctl.new_vo') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -217,9 +219,9 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                                     <td class="px-4 py-2 max-w-md">{{ v.description }}</td>
                                     <td class="px-4 py-2 text-right">{{ money(v.cost_impact) }}</td>
                                     <td class="px-4 py-2">{{ t(`ctl.vo_status.${v.status}`) }}</td>
-                                    <td class="px-4 py-2 text-right" v-if="canDecide && v.status === 'pending'">
-                                        <Button size="sm" @click="decideVo(v.id, true)">{{ t('ctl.approve') }}</Button>
-                                        <Button size="sm" variant="outline" class="ml-1" @click="decideVo(v.id, false)">{{ t('ctl.reject') }}</Button>
+                                    <td class="px-4 py-2 text-right" v-if="project.open && v.status === 'pending' && can('construction.planning.decide_vo')">
+<Button v-if="can('construction.planning.decide_vo')" size="sm" @click="decideVo(v.id, true)">{{ t('ctl.approve') }}</Button>
+                            <Button v-if="can('construction.planning.decide_vo')" size="sm" variant="outline" class="ml-1" @click="decideVo(v.id, false)">{{ t('ctl.reject') }}</Button>
                                     </td>
                                 </tr>
                                 <tr v-if="!vos?.length"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
@@ -231,12 +233,12 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- RFI -->
             <template v-else-if="tab === 'rfi'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_rfi')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
                         <FormField :label="t('ctl.subject')"><Input v-model="rfiForm.subject" /></FormField>
                         <FormField :label="t('ctl.to_person')"><Input v-model="rfiForm.to_person" /></FormField>
                         <FormField :label="t('ctl.question')" class="sm:col-span-2"><textarea v-model="rfiForm.question" rows="2" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" /></FormField>
-                        <div><Button :disabled="rfiForm.processing" @click="saveRfi">{{ t('ctl.new_rfi') }}</Button></div>
+                        <div><Button v-if="can('construction.planning.add_rfi')" :disabled="rfiForm.processing" @click="saveRfi">{{ t('ctl.new_rfi') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -245,9 +247,9 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                             <div class="font-medium">{{ r.rfi_no }} — {{ r.subject }} <span class="text-xs text-muted-foreground">{{ t(`ctl.rfi_status.${r.status}`) }}</span></div>
                             <p class="mt-1 text-sm">{{ r.question }}</p>
                             <p v-if="r.reply" class="mt-1 text-sm text-muted-foreground">{{ r.reply }}</p>
-                            <div v-if="canManage && r.status === 'open'" class="mt-2 flex gap-2">
+                            <div v-if="project.open && r.status === 'open' && can('construction.planning.answer_rfi')" class="mt-2 flex gap-2">
                                 <Input v-model="replyForms.reply" :placeholder="t('ctl.reply')" class="max-w-md" />
-                                <Button size="sm" @click="answerRfi(r.id)">{{ t('ctl.answer') }}</Button>
+                                <Button v-if="can('construction.planning.answer_rfi')" size="sm" @click="answerRfi(r.id)">{{ t('ctl.answer') }}</Button>
                             </div>
                         </div>
                         <p v-if="!rfis?.length" class="py-6 text-center text-muted-foreground">{{ t('common.no_data') }}</p>
@@ -257,13 +259,13 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- Meetings -->
             <template v-else-if="tab === 'meetings'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_meeting')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
                         <FormField :label="t('ctl.date')"><Input type="date" v-model="meetForm.date" /></FormField>
                         <FormField :label="t('ctl.meeting_title')"><Input v-model="meetForm.title" /></FormField>
                         <FormField :label="t('ctl.attendees')" class="sm:col-span-2"><Input v-model="meetForm.attendees" :placeholder="t('ctl.comma_list')" /></FormField>
                         <FormField :label="t('ctl.minutes')" class="sm:col-span-2"><textarea v-model="meetForm.minutes" rows="3" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" /></FormField>
-                        <div><Button :disabled="meetForm.processing" @click="saveMeet">{{ t('ctl.save_meeting') }}</Button></div>
+                        <div><Button v-if="can('construction.planning.add_meeting')" :disabled="meetForm.processing" @click="saveMeet">{{ t('ctl.save_meeting') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -279,13 +281,13 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- Risks -->
             <template v-else-if="tab === 'risks'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_risk')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('ctl.description')" class="sm:col-span-3"><Input v-model="riskForm.description" /></FormField>
                         <FormField :label="t('ctl.probability')"><Input type="number" min="1" max="5" v-model="riskForm.probability" /></FormField>
                         <FormField :label="t('ctl.impact')"><Input type="number" min="1" max="5" v-model="riskForm.impact" /></FormField>
                         <FormField :label="t('ctl.mitigation')"><Input v-model="riskForm.mitigation" /></FormField>
-                        <div class="flex items-end"><Button :disabled="riskForm.processing" @click="saveRisk">{{ t('ctl.add_risk') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.planning.add_risk')" :disabled="riskForm.processing" @click="saveRisk">{{ t('ctl.add_risk') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -300,7 +302,7 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
                                     <td class="px-4 py-2">{{ r.description }}<div class="text-xs text-muted-foreground">P{{ r.probability }} × I{{ r.impact }}</div></td>
                                     <td class="px-4 py-2 text-right font-medium" :class="r.score >= 15 ? 'text-red-600' : r.score >= 8 ? 'text-amber-600' : ''">{{ r.score }}</td>
                                     <td class="px-4 py-2">{{ t(`ctl.risk_status.${r.status}`) }}</td>
-                                    <td class="px-4 py-2 text-right"><Button v-if="canManage && r.status === 'open'" size="sm" variant="outline" @click="closeRisk(r.id)">{{ t('ctl.close') }}</Button></td>
+                                    <td class="px-4 py-2 text-right"><Button v-if="project.open && r.status === 'open' && can('construction.planning.update_risk')" size="sm" variant="outline" @click="closeRisk(r.id)">{{ t('ctl.close') }}</Button></td>
                                 </tr>
                                 <tr v-if="!risks?.length"><td colspan="4" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
                             </tbody>
@@ -311,14 +313,14 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- Funding -->
             <template v-else-if="tab === 'funding'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.add_funding')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('ctl.source_type')"><FormSelect v-model="fundForm.source_type"><option v-for="x in types" :key="x" :value="x">{{ t(`ctl.fund_types.${x}`) }}</option></FormSelect></FormField>
                         <FormField :label="t('ctl.name')"><Input v-model="fundForm.name" /></FormField>
                         <FormField :label="t('ctl.amount')"><Input type="number" v-model="fundForm.amount" /></FormField>
                         <FormField :label="t('ctl.received')"><Input type="number" v-model="fundForm.received" /></FormField>
                         <FormField v-if="fundForm.source_type === 'loan'" :label="t('ctl.interest')"><Input type="number" v-model="fundForm.interest_rate" /></FormField>
-                        <div class="flex items-end"><Button :disabled="fundForm.processing" @click="saveFund">{{ t('ctl.add_funding') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.planning.add_funding')" :disabled="fundForm.processing" @click="saveFund">{{ t('ctl.add_funding') }}</Button></div>
                     </CardContent>
                 </Card>
                 <p class="text-sm">{{ t('ctl.funding_gap') }}: <span class="font-medium" :class="snapshot.funding_gap ? 'text-red-600' : ''">{{ money(snapshot.funding_gap) }}</span></p>
@@ -345,12 +347,12 @@ const refreshCf = () => { cfForm.refresh_actual = true; cfForm.post(route('const
 
             <!-- Cashflow -->
             <template v-else-if="tab === 'cashflow'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.planning.save_cashflow')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('ctl.month')"><Input type="month" v-model="cfForm.month" /></FormField>
                         <FormField :label="t('ctl.planned_out')"><Input type="number" v-model="cfForm.planned_outflow" /></FormField>
                         <FormField :label="t('ctl.planned_in')"><Input type="number" v-model="cfForm.planned_inflow" /></FormField>
-                        <div class="flex gap-2"><Button :disabled="cfForm.processing" @click="saveCf">{{ t('common.save') }}</Button><Button variant="outline" :disabled="cfForm.processing" @click="refreshCf">{{ t('ctl.refresh_actual') }}</Button></div>
+                        <div class="flex gap-2"><Button v-if="can('construction.planning.save_cashflow')" :disabled="cfForm.processing" @click="saveCf">{{ t('common.save') }}</Button><Button variant="outline" :disabled="cfForm.processing" @click="refreshCf">{{ t('ctl.refresh_actual') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>

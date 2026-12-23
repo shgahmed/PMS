@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -136,8 +138,8 @@ onBeforeUnmount(clearPreview);
                     <p v-if="report.reviewed_by" class="text-sm text-muted-foreground">{{ t('sr.reviewed_by') }}: {{ report.reviewed_by }} · {{ report.reviewed_at }}<span v-if="report.review_note"> — {{ report.review_note }}</span></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="canFill && report.editable" :disabled="form.processing" variant="outline" @click="save(false)">{{ t('sr.save') }}</Button>
-                    <Button v-if="canFill && report.editable" :disabled="form.processing || photos.length < minPhotos" @click="report.status === 'draft' || report.status === 'returned' ? save(true) : submit()">{{ t('sr.send') }}</Button>
+<Button v-if="canFill && report.editable && can('construction.sitereport.save')" :disabled="form.processing" variant="outline" @click="save(false)">{{ t('sr.save') }}</Button>
+            <Button v-if="canFill && report.editable && can('construction.sitereport.submit')" :disabled="form.processing || photos.length < minPhotos" @click="report.status === 'draft' || report.status === 'returned' ? save(true) : submit()">{{ t('sr.send') }}</Button>
                     <Button v-if="canReview && report.status === 'submitted'" @click="review('ok')">{{ t('sr.review_ok') }}</Button>
                     <Button v-if="canReview && report.status === 'submitted'" variant="outline" @click="returning = !returning">{{ t('sr.review_return') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('construction.projects.site-reports', project.id)">{{ t('sr.back') }}</Link></Button>
@@ -184,7 +186,7 @@ onBeforeUnmount(clearPreview);
                     <a v-for="p in photos" :key="p.id" :href="route('construction.projects.site-reports.photos.show', [project.id, report.id, p.id])" target="_blank" class="relative overflow-hidden rounded-md border">
                         <img :src="route('construction.projects.site-reports.photos.show', [project.id, report.id, p.id])" :alt="p.caption ?? ''" class="aspect-[4/3] w-full object-cover" />
                         <div class="p-2 text-xs">{{ p.caption || p.floor || p.taken_at }}</div>
-                        <Button v-if="report.editable && canFill" type="button" size="sm" variant="outline" class="absolute right-2 top-2 min-h-10 min-w-10" @click.prevent="delPhoto(p.id)">×</Button>
+                        <Button v-if="report.editable && canFill && can('construction.sitereport.delete_photo')" type="button" size="sm" variant="outline" class="absolute right-2 top-2 min-h-10 min-w-10" @click.prevent="delPhoto(p.id)">×</Button>
                     </a>
                 </div>
                 <Card v-if="report.editable && canFill" class="mt-3">
@@ -207,7 +209,7 @@ onBeforeUnmount(clearPreview);
                                 <span v-if="photo.lat" class="text-xs text-muted-foreground">{{ photo.lat }}, {{ photo.lng }}</span>
                             </div>
                             <p v-if="geoError" class="text-xs text-amber-700">{{ geoError }}</p>
-                            <Button class="min-h-11 w-full sm:w-auto" :disabled="photo.processing || !photo.photo" @click="addPhoto">{{ t('sr.add_photo') }}</Button>
+                            <Button v-if="can('construction.sitereport.add_photo')" class="min-h-11 w-full sm:w-auto" :disabled="photo.processing || !photo.photo" @click="addPhoto">{{ t('sr.add_photo') }}</Button>
                         </div>
                     </CardContent>
                 </Card>

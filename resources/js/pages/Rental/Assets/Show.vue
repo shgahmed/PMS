@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -113,7 +115,7 @@ const statusClass = (s: string) => (s === 'active' ? 'bg-green-100 text-green-80
                 </div>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.assets.index')">{{ t('common.back') }}</Link></Button>
-                    <Button v-if="can.manage" as-child><Link :href="route('rental.assets.edit', asset.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="canPermission('rental.assets.edit')" as-child><Link :href="route('rental.assets.edit', asset.id)">{{ t('common.edit') }}</Link></Button>
                 </div>
             </div>
 
@@ -156,16 +158,16 @@ const statusClass = (s: string) => (s === 'active' ? 'bg-green-100 text-green-80
                                 <td class="py-2 pr-4" :class="s.is_active && s.overdue ? 'font-medium text-red-600' : ''">{{ s.next_due_on }}</td>
                                 <td class="py-2 pr-4">{{ s.assignee ?? t('assets.unassigned') }}</td>
                                 <td class="whitespace-nowrap py-2 text-right">
-                                    <Button v-if="can.log && s.is_active" size="sm" variant="outline" @click="startJob(s)">{{ t('assets.mark_done') }}</Button>
-                                    <Button v-if="can.manage" size="sm" variant="ghost" @click="editSchedule(s)">{{ t('common.edit') }}</Button>
-                                    <Button v-if="can.manage" size="sm" variant="ghost" @click="removeSchedule(s)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="canPermission('rental.assets.mark_done') && s.is_active" size="sm" variant="outline" @click="startJob(s)">{{ t('assets.mark_done') }}</Button>
+                                    <Button v-if="canPermission('rental.assets.edit_schedule')" size="sm" variant="ghost" @click="editSchedule(s)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="canPermission('rental.assets.delete_schedule')" size="sm" variant="ghost" @click="removeSchedule(s)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                     <p v-else class="text-sm text-muted-foreground">{{ t('assets.no_schedules') }}</p>
 
-                    <form v-if="can.manage" class="grid gap-3 border-t pt-4 md:grid-cols-4" @submit.prevent="saveSchedule">
+                    <form v-if="editingId ? canPermission('rental.assets.edit_schedule') : canPermission('rental.assets.add_schedule')" class="grid gap-3 border-t pt-4 md:grid-cols-4" @submit.prevent="saveSchedule">
                         <div class="text-sm font-medium md:col-span-4">{{ editingId ? t('assets.edit_schedule') : t('assets.add_schedule') }}</div>
                         <FormField :label="t('assets.schedule_title')" for="s_title" :error="sForm.errors.title" class="md:col-span-2"><Input id="s_title" v-model="sForm.title" required /></FormField>
                         <FormField :label="t('assets.every')" for="s_every" :error="sForm.errors.every"><Input id="s_every" type="number" min="1" max="999" v-model="sForm.every" required /></FormField>
@@ -187,7 +189,7 @@ const statusClass = (s: string) => (s === 'active' ? 'bg-green-100 text-green-80
             </Card>
 
             <!-- Record a job -->
-            <Card v-if="can.log">
+            <Card v-if="canPermission('rental.assets.mark_done')">
                 <CardHeader><CardTitle><span ref="jobRef">{{ t('assets.log_job') }}</span></CardTitle></CardHeader>
                 <CardContent>
                     <form class="grid gap-3 md:grid-cols-4" @submit.prevent="saveJob">

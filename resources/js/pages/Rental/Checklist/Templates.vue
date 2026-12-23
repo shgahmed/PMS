@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -37,7 +39,7 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                 </div>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.checklist.index')">{{ t('checklist.today_short') }}</Link></Button>
-                    <Button as-child><Link :href="route('rental.checklist.templates.create')">{{ t('checklist.add_template') }}</Link></Button>
+                    <Button v-if="can('rental.checklist.add_template')" as-child><Link :href="route('rental.checklist.templates.create')">{{ t('checklist.add_template') }}</Link></Button>
                 </div>
             </div>
 
@@ -68,8 +70,8 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                                     <span class="rounded-full px-2 py-0.5 text-xs" :class="x.is_active ? 'bg-green-100 text-green-800' : 'bg-muted text-muted-foreground'">{{ x.is_active ? t('common.active') : t('common.inactive') }}</span>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="ghost"><Link :href="route('rental.checklist.templates.edit', x.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button size="sm" variant="ghost" @click="remove(x.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('rental.checklist.edit_template')" as-child size="sm" variant="ghost"><Link :href="route('rental.checklist.templates.edit', x.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="can('rental.checklist.delete_template')" size="sm" variant="ghost" @click="remove(x.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="templates.length === 0"><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

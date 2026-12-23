@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -71,12 +73,12 @@ const removeQuote = (id: number) => confirm(t('common.confirm_delete')) && route
                     <p v-if="requisition.purpose" class="text-sm">{{ requisition.purpose }}</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="can.manage && requisition.editable" as-child variant="outline"><Link :href="route('construction.projects.materials.requisitions.edit', [project.id, requisition.id])">{{ t('common.edit') }}</Link></Button>
-                    <Button v-if="can.manage && requisition.editable" @click="post(base('requisitions.submit'))">{{ t('mat.send') }}</Button>
-                    <Button v-if="can.decide && requisition.status === 'submitted'" @click="decide('approve')">{{ t('mat.approve') }}</Button>
-                    <Button v-if="can.decide && requisition.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('mat.reject') }}</Button>
-                    <Button v-if="can.decide && requisition.status === 'approved'" variant="outline" @click="post(base('requisitions.close'), {}, t('mat.confirm_close'))">{{ t('mat.close_req') }}</Button>
-                    <Button v-if="can.manage && !requisition.has_orders && ['draft', 'submitted', 'rejected', 'approved'].includes(requisition.status)" variant="outline" @click="post(base('requisitions.cancel'), {}, t('mat.confirm_cancel'))">{{ t('mat.cancel_req') }}</Button>
+                    <Button v-if="canPermission('construction.materials.edit') && requisition.editable" as-child variant="outline"><Link :href="route('construction.projects.materials.requisitions.edit', [project.id, requisition.id])">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="canPermission('construction.materials.submit') && requisition.editable" @click="post(base('requisitions.submit'))">{{ t('mat.send') }}</Button>
+                    <Button v-if="can.decide && canPermission('construction.materials.decide') && requisition.status === 'submitted'" @click="decide('approve')">{{ t('mat.approve') }}</Button>
+                    <Button v-if="can.decide && canPermission('construction.materials.decide') && requisition.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('mat.reject') }}</Button>
+                    <Button v-if="can.decide && canPermission('construction.materials.close') && requisition.status === 'approved'" variant="outline" @click="post(base('requisitions.close'), {}, t('mat.confirm_close'))">{{ t('mat.close_req') }}</Button>
+                    <Button v-if="canPermission('construction.materials.cancel') && !requisition.has_orders && ['draft', 'submitted', 'rejected', 'approved'].includes(requisition.status)" variant="outline" @click="post(base('requisitions.cancel'), {}, t('mat.confirm_cancel'))">{{ t('mat.cancel_req') }}</Button>
                 </div>
             </div>
 
@@ -110,7 +112,7 @@ const removeQuote = (id: number) => confirm(t('common.confirm_delete')) && route
             <template v-if="requisition.status === 'approved' || quotations.length || orders.length">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div><h2 class="text-lg font-medium">{{ t('mat.quotes') }}</h2><p class="text-sm text-muted-foreground">{{ t('mat.quotes_hint') }}</p></div>
-                    <Button v-if="can.purchase && requisition.status === 'approved'" variant="outline" @click="adding = !adding">{{ t('mat.add_quote') }}</Button>
+                    <Button v-if="canPermission('construction.materials.add_quote') && requisition.status === 'approved'" variant="outline" @click="adding = !adding">{{ t('mat.add_quote') }}</Button>
                 </div>
 
                 <Card v-if="adding">
@@ -154,11 +156,11 @@ const removeQuote = (id: number) => confirm(t('common.confirm_delete')) && route
                                     <td v-for="l in lines" :key="l.id" class="px-4 py-2 text-right">{{ q.prices[l.id] !== undefined ? money(q.prices[l.id]) : '-' }}</td>
                                     <td class="px-4 py-2 text-right font-medium">{{ money(q.total) }}<div v-if="q.id === cheapest" class="text-xs text-green-700">{{ t('mat.cheapest') }}</div></td>
                                     <td class="px-4 py-2 text-right">
-                                        <div v-if="can.purchase" class="flex flex-wrap justify-end gap-1">
-                                            <Button v-if="!q.selected && requisition.status === 'approved'" size="sm" variant="outline" @click="post(base('quotations.select', { quotation: q.id }))">{{ t('mat.choose') }}</Button>
+                                        <div class="flex flex-wrap justify-end gap-1">
+                                            <Button v-if="canPermission('construction.materials.choose_quote') && !q.selected && requisition.status === 'approved'" size="sm" variant="outline" @click="post(base('quotations.select', { quotation: q.id }))">{{ t('mat.choose') }}</Button>
                                             <span v-else-if="q.selected" class="px-2 py-1 text-xs text-green-700">{{ t('mat.chosen') }}</span>
-                                            <Button v-if="requisition.status === 'approved' && q.total > 0" size="sm" @click="post(base('quotations.order', { quotation: q.id }), {}, t('mat.confirm_order'))">{{ t('mat.make_order') }}</Button>
-                                            <Button v-if="!q.ordered" size="sm" variant="outline" @click="removeQuote(q.id)">{{ t('mat.remove_quote') }}</Button>
+                                            <Button v-if="canPermission('construction.materials.make_order') && requisition.status === 'approved' && q.total > 0" size="sm" @click="post(base('quotations.order', { quotation: q.id }), {}, t('mat.confirm_order'))">{{ t('mat.make_order') }}</Button>
+                                            <Button v-if="canPermission('construction.materials.remove_quote') && !q.ordered" size="sm" variant="outline" @click="removeQuote(q.id)">{{ t('mat.remove_quote') }}</Button>
                                         </div>
                                     </td>
                                 </tr>
@@ -178,7 +180,7 @@ const removeQuote = (id: number) => confirm(t('common.confirm_delete')) && route
                                         <td class="px-4 py-2 font-medium">{{ o.po_no }}</td><td class="px-4 py-2">{{ o.vendor }}</td>
                                         <td class="px-4 py-2 text-right">{{ money(o.total) }}</td>
                                         <td class="px-4 py-2" :class="tone(o.status)">{{ t(`mat.po_status.${o.status}`) }}</td>
-                                        <td class="px-4 py-2 text-right"><Button v-if="o.receivable && can.manage" as-child size="sm"><Link :href="route('construction.projects.materials.receive', [project.id, o.id])">{{ t('mat.receive') }}</Link></Button></td>
+                                        <td class="px-4 py-2 text-right"><Button v-if="o.receivable && canPermission('construction.materials.receive')" as-child size="sm"><Link :href="route('construction.projects.materials.receive', [project.id, o.id])">{{ t('mat.receive') }}</Link></Button></td>
                                     </tr>
                                 </tbody>
                             </table>

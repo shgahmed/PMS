@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -70,13 +72,13 @@ const stat = (k: string) => money(s.value[k]);
                     <p class="text-sm text-muted-foreground">{{ t('wo.advance') }} {{ workOrder.advance_percent }} · {{ t('wo.retention') }} {{ workOrder.retention_percent }} · {{ t('wo.tax') }} {{ workOrder.tax_percent }}</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="can.manage && workOrder.editable" as-child variant="outline"><Link :href="url('edit')">{{ t('common.edit') }}</Link></Button>
-                    <Button v-if="can.manage && workOrder.editable" @click="post('submit')">{{ t('wo.send') }}</Button>
-                    <Button v-if="can.decide && workOrder.status === 'submitted'" @click="decide('approve')">{{ t('wo.approve') }}</Button>
-                    <Button v-if="can.decide && workOrder.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('wo.reject') }}</Button>
-                    <Button v-if="can.manage && workOrder.running" variant="outline" @click="post('complete', {}, t('wo.confirm_complete'))">{{ t('wo.complete') }}</Button>
-                    <Button v-if="can.manage && !['completed', 'cancelled'].includes(workOrder.status)" variant="outline" @click="post('cancel', {}, t('wo.confirm_cancel'))">{{ t('wo.cancel') }}</Button>
-                    <Button as-child variant="outline"><Link :href="route('construction.projects.contractors', project.id)">{{ t('wo.ledger') }}</Link></Button>
+                    <Button v-if="canPermission('construction.workorders.edit') && workOrder.editable" as-child variant="outline"><Link :href="url('edit')">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="canPermission('construction.workorders.submit') && workOrder.editable" @click="post('submit')">{{ t('wo.send') }}</Button>
+                    <Button v-if="can.decide && canPermission('construction.workorders.decide') && workOrder.status === 'submitted'" @click="decide('approve')">{{ t('wo.approve') }}</Button>
+                    <Button v-if="can.decide && canPermission('construction.workorders.decide') && workOrder.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('wo.reject') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.complete') && workOrder.running" variant="outline" @click="post('complete', {}, t('wo.confirm_complete'))">{{ t('wo.complete') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.cancel') && !['completed', 'cancelled'].includes(workOrder.status)" variant="outline" @click="post('cancel', {}, t('wo.confirm_cancel'))">{{ t('wo.cancel') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.open_ledger')" as-child variant="outline"><Link :href="route('construction.projects.contractors', project.id)">{{ t('wo.ledger') }}</Link></Button>
                 </div>
             </div>
 
@@ -102,7 +104,7 @@ const stat = (k: string) => money(s.value[k]);
                 <div>{{ t('wo.material_issued') }}: {{ stat('material_issued') }}</div><div>{{ t('wo.material_deducted') }}: {{ stat('material_deducted') }}</div>
                 <div>{{ t('wo.tax_deducted') }}: {{ stat('tax') }}</div><div class="font-medium">{{ t('wo.committed') }}: {{ stat('committed') }}</div>
             </div>
-            <div v-if="workOrder.status === 'completed' && can.manage && s.retention_held > 0" class="flex flex-wrap items-end gap-2">
+            <div v-if="workOrder.status === 'completed' && canPermission('construction.workorders.release_retention') && s.retention_held > 0" class="flex flex-wrap items-end gap-2">
                 <FormField :label="t('wo.release_amount')" for="rel" class="w-56"><Input id="rel" type="number" min="0" step="0.01" v-model="releaseAmount" /></FormField>
                 <Button variant="outline" @click="post('retention', releaseAmount ? { amount: releaseAmount } : {})">{{ t('wo.release') }} ({{ money(s.retention_held) }})</Button>
             </div>
@@ -128,7 +130,7 @@ const stat = (k: string) => money(s.value[k]);
             <template v-if="workOrder.running || measurements.length">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-medium">{{ t('wo.measurements') }}</h2>
-                    <Button v-if="can.record && workOrder.running" variant="outline" @click="measuring = !measuring">{{ t('wo.measure') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.measure') && workOrder.running" variant="outline" @click="measuring = !measuring">{{ t('wo.measure') }}</Button>
                 </div>
                 <Card v-if="measuring">
                     <CardContent class="grid gap-4 pt-6 md:grid-cols-6">
@@ -160,12 +162,12 @@ const stat = (k: string) => money(s.value[k]);
                                     <td class="px-4 py-2 text-right">
                                         <div class="flex flex-wrap justify-end gap-1">
                                             <a v-if="r.photo" :href="url('measurements.photo', { measurement: r.id })" target="_blank" class="px-2 py-1 text-primary underline">{{ t('wo.view_photo') }}</a>
-                                            <template v-if="r.status === 'recorded' && can.certify">
+                                            <template v-if="r.status === 'recorded' && canPermission('construction.workorders.certify')">
                                                 <Input v-model="rejectNote[r.id]" class="h-8 w-32" :placeholder="t('wo.note')" maxlength="250" />
                                                 <Button size="sm" @click="certify(r.id, 'certify')">{{ t('wo.certify') }}</Button>
                                                 <Button size="sm" variant="outline" :disabled="!(rejectNote[r.id] ?? '').trim()" @click="certify(r.id, 'reject')">{{ t('wo.reject') }}</Button>
                                             </template>
-                                            <Button v-if="r.status !== 'certified' && can.record" size="sm" variant="outline" @click="delM(r.id)">×</Button>
+                                            <Button v-if="r.status !== 'certified' && canPermission('construction.workorders.delete_measurement')" size="sm" variant="outline" @click="delM(r.id)">×</Button>
                                         </div>
                                     </td>
                                 </tr>
@@ -179,7 +181,7 @@ const stat = (k: string) => money(s.value[k]);
             <template v-if="workOrder.running || bills.length">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div><h2 class="text-lg font-medium">{{ t('wo.bills') }}</h2><p class="text-sm text-muted-foreground">{{ t('wo.no_bill_hint') }}</p></div>
-                    <Button v-if="can.manage && canBill" variant="outline" @click="post('bills.store')">{{ t('wo.new_bill') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.new_bill') && canBill" variant="outline" @click="post('bills.store')">{{ t('wo.new_bill') }}</Button>
                 </div>
                 <Card>
                     <CardContent class="overflow-x-auto p-0">

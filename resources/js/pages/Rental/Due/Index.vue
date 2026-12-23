@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
@@ -99,7 +101,7 @@ const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
                                 </td>
                                 <td class="px-4 py-2 text-right font-semibold">{{ money(r.total) }}</td>
                                 <td class="flex justify-end gap-1 px-4 py-2">
-                                    <WhatsAppButton :href="r.wa" compact />
+                                    <WhatsAppButton v-if="can('rental.due.whatsapp')" :href="r.wa" compact />
                                     <Button v-if="canReceive" as-child size="sm" variant="outline">
                                         <Link :href="route('rental.payments.create', { building_id: r.building_id, tenant_id: r.tenant_id })">{{ t('payments.receive') }}</Link>
                                     </Button>

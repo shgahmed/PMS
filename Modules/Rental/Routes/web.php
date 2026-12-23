@@ -40,9 +40,10 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         ->middleware('can:rental.buildings.view');
 
     // Import units / tenants from a CSV file (permission of the type is checked in the controller)
-    Route::prefix('import/{type}')->name('import.')->whereIn('type', ['units', 'tenants'])->group(function () {
+    Route::prefix('import/{type}')->name('import.')->whereIn('type', ['units', 'tenants', 'buildings'])->group(function () {
         Route::get('/', [ImportController::class, 'show'])->name('show');
         Route::get('template', [ImportController::class, 'template'])->name('template');
+        Route::get('export', [ImportController::class, 'export'])->name('export');
         Route::post('preview', [ImportController::class, 'preview'])->name('preview');
         Route::post('commit', [ImportController::class, 'commit'])->name('commit');
     });
@@ -51,8 +52,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         ->only(['create', 'store', 'edit', 'update', 'destroy'])
         ->middleware('can:rental.units.manage');
     Route::resource('units', UnitController::class)
-        ->only(['index', 'show'])
-        ->middleware('can:rental.units.view');
+        ->only(['index', 'show']);
 
     Route::resource('tenants', TenantController::class)
         ->only(['create', 'store', 'edit', 'update', 'destroy'])

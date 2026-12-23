@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import ApprovalSignatures, { type SignatureRow } from '@/components/ApprovalSignatures.vue';
 import FormField from '@/components/FormField.vue';
 import InventoryTabs from '@/components/inventory/InventoryTabs.vue';
@@ -105,14 +107,14 @@ const levelBadge = (lvl: string) => {
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ order.po_no }} <span class="ml-1 rounded-full px-2 py-0.5 align-middle text-xs" :class="badge(order.status)">{{ t(`enums.po_status.${order.status}`) }}</span></h1>
                 <div class="flex flex-wrap gap-2 print:hidden">
-                    <Button variant="outline" @click="printPage">{{ t('common.print') }}</Button>
+                    <Button v-if="canPermission('core.purchasing.print')" variant="outline" @click="printPage">{{ t('common.print') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('core.purchasing.index')">{{ t('common.back') }}</Link></Button>
-                    <Button v-if="can.edit" as-child variant="outline"><Link :href="route('core.purchasing.edit', order.id)">{{ t('common.edit') }}</Link></Button>
-                    <Button v-if="can.submit" @click="post('core.purchasing.submit')">{{ t('po.send') }}</Button>
-                    <Button v-if="can.receive" @click="showReceive = !showReceive">{{ t('po.receive') }}</Button>
-                    <Button v-if="can.close" variant="outline" @click="post('core.purchasing.close', t('po.confirm_close'))">{{ t('po.close') }}</Button>
-                    <Button v-if="can.cancel" variant="ghost" @click="post('core.purchasing.cancel', t('po.confirm_cancel'))">{{ t('po.cancel') }}</Button>
-                    <Button v-if="can.delete" variant="ghost" class="text-red-600" @click="remove">{{ t('common.delete') }}</Button>
+                    <Button v-if="can.edit && canPermission('core.purchasing.edit')" as-child variant="outline"><Link :href="route('core.purchasing.edit', order.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="can.submit && canPermission('core.purchasing.submit')" @click="post('core.purchasing.submit')">{{ t('po.send') }}</Button>
+                    <Button v-if="can.receive && canPermission('core.purchasing.receive')" @click="showReceive = !showReceive">{{ t('po.receive') }}</Button>
+                    <Button v-if="can.close && canPermission('core.purchasing.close')" variant="outline" @click="post('core.purchasing.close', t('po.confirm_close'))">{{ t('po.close') }}</Button>
+                    <Button v-if="can.cancel && canPermission('core.purchasing.cancel')" variant="ghost" @click="post('core.purchasing.cancel', t('po.confirm_cancel'))">{{ t('po.cancel') }}</Button>
+                    <Button v-if="can.delete && canPermission('core.purchasing.delete')" variant="ghost" class="text-red-600" @click="remove">{{ t('common.delete') }}</Button>
                 </div>
             </div>
             <InventoryTabs active="purchasing" />

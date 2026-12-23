@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,19 +50,19 @@ const toggle = () => router.post(route('core.pettycash.toggle', props.account.id
                         <div class="text-xs text-muted-foreground">{{ t('pettycash.balance') }}</div>
                         <div class="text-2xl font-semibold">{{ money(account.balance) }}</div>
                     </div>
-                    <Button v-if="canManage" variant="outline" @click="toggle">{{ account.is_active ? t('pettycash.close') : t('pettycash.reopen') }}</Button>
+                    <Button v-if="can('core.pettycash.toggle')" variant="outline" @click="toggle">{{ account.is_active ? t('pettycash.close') : t('pettycash.reopen') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('core.pettycash.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>
 
-            <div v-if="canManage && account.is_active" class="grid gap-4 md:grid-cols-2">
+            <div v-if="(can('core.pettycash.replenish') || can('core.pettycash.return')) && account.is_active" class="grid gap-4 md:grid-cols-2">
                 <Card>
                     <CardHeader><CardTitle>{{ t('pettycash.replenish') }}</CardTitle></CardHeader>
                     <CardContent>
                         <form class="grid items-end gap-3 md:grid-cols-3" @submit.prevent="doReplenish">
                             <FormField :label="t('leases.amount')" for="r_amount" :error="replenish.errors.amount"><Input id="r_amount" type="number" step="0.01" min="0" v-model="replenish.amount" required /></FormField>
                             <FormField :label="t('leases.date')" for="r_date" :error="replenish.errors.date"><Input id="r_date" type="date" :max="today" v-model="replenish.date" required /></FormField>
-                            <Button type="submit" :disabled="replenish.processing">{{ t('common.add') }}</Button>
+                            <Button v-if="can('core.pettycash.replenish')" type="submit" :disabled="replenish.processing">{{ t('common.add') }}</Button>
                         </form>
                     </CardContent>
                 </Card>
@@ -70,7 +72,7 @@ const toggle = () => router.post(route('core.pettycash.toggle', props.account.id
                         <form class="grid items-end gap-3 md:grid-cols-3" @submit.prevent="doReturn">
                             <FormField :label="t('leases.amount')" for="b_amount" :error="giveBack.errors.amount"><Input id="b_amount" type="number" step="0.01" min="0" v-model="giveBack.amount" required /></FormField>
                             <FormField :label="t('leases.date')" for="b_date" :error="giveBack.errors.date"><Input id="b_date" type="date" :max="today" v-model="giveBack.date" required /></FormField>
-                            <Button type="submit" variant="outline" :disabled="giveBack.processing">{{ t('common.add') }}</Button>
+                            <Button v-if="can('core.pettycash.return')" type="submit" variant="outline" :disabled="giveBack.processing">{{ t('common.add') }}</Button>
                         </form>
                     </CardContent>
                 </Card>

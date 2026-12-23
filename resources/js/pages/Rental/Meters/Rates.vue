@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -135,7 +137,7 @@ const slabError = computed(() => Object.entries(form.errors).find(([k]) => k.sta
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="form.is_active" /> {{ t('common.active') }}</label>
 
                         <div class="flex gap-2 md:col-span-3">
-                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                            <Button v-if="editingId ? can('rental.meters.edit_rate') : can('rental.meters.add_rate')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                             <Button v-if="editingId" type="button" variant="ghost" @click="reset">{{ t('common.cancel') }}</Button>
                         </div>
                     </form>
@@ -169,8 +171,8 @@ const slabError = computed(() => Object.entries(form.errors).find(([k]) => k.sta
                                 <td class="px-4 py-2">{{ r.effective_from }}</td>
                                 <td class="px-4 py-2"><span class="rounded-full px-2 py-0.5 text-xs" :class="r.is_active ? 'bg-green-100 text-green-800' : 'bg-muted text-muted-foreground'">{{ r.is_active ? t('common.active') : t('common.inactive') }}</span></td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('rental.meters.edit_rate')" size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('rental.meters.delete_rate')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="rates.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

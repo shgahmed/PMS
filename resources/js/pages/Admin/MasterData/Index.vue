@@ -167,7 +167,7 @@ const toggleCharge = (c: ChargeTypeRow) =>
                             <FormField :label="t('master.name_bn')" for="ch_bn" :error="chargeForm.errors.name_bn">
                                 <Input id="ch_bn" v-model="chargeForm.name_bn" />
                             </FormField>
-                            <Button type="submit" :disabled="chargeForm.processing">{{ t('common.add') }}</Button>
+                            <Button v-if="can('core.settings.add_master_data')" type="submit" :disabled="chargeForm.processing">{{ t('common.add') }}</Button>
                         </form>
                     </CardContent>
                 </Card>
@@ -192,7 +192,7 @@ const toggleCharge = (c: ChargeTypeRow) =>
                                     <td class="px-4 py-2 font-mono text-xs">{{ c.code }}</td>
                                     <td class="px-4 py-2">{{ chargeLabel(c) }}</td>
                                     <td class="px-4 py-2 text-right">
-                                        <Button size="sm" variant="outline" @click="toggleCharge(c)">
+                                        <Button v-if="can('core.settings.edit_master_data')" size="sm" variant="outline" @click="toggleCharge(c)">
                                             {{ c.is_active ? t('expenses.switch_off') : t('expenses.switch_on') }}
                                         </Button>
                                     </td>
@@ -219,7 +219,7 @@ const toggleCharge = (c: ChargeTypeRow) =>
                                     <option v-for="o in expenseTypes" :key="o" :value="o">{{ t(`enums.category_type.${o}`) }}</option>
                                 </FormSelect>
                             </FormField>
-                            <Button type="submit" :disabled="expenseForm.processing">{{ t('common.add') }}</Button>
+                            <Button v-if="can('core.settings.add_master_data')" type="submit" :disabled="expenseForm.processing">{{ t('common.add') }}</Button>
                         </form>
                         <p class="mt-2 text-xs text-muted-foreground">{{ t('expenses.capital_hint') }}</p>
                     </CardContent>
@@ -247,7 +247,7 @@ const toggleCharge = (c: ChargeTypeRow) =>
                                     <td class="px-4 py-2">{{ t(`enums.category_type.${c.type}`) }}</td>
                                     <td class="px-4 py-2 text-right">{{ c.expenses_count }}</td>
                                     <td class="px-4 py-2 text-right">
-                                        <Button size="sm" variant="outline" @click="toggleExpense(c)">
+                                        <Button v-if="can('core.settings.edit_master_data')" size="sm" variant="outline" @click="toggleExpense(c)">
                                             {{ c.is_active ? t('expenses.switch_off') : t('expenses.switch_on') }}
                                         </Button>
                                     </td>
@@ -275,7 +275,7 @@ const toggleCharge = (c: ChargeTypeRow) =>
                             <FormField :label="t('master.sort')" for="m_sort" :error="form.errors.sort_order">
                                 <Input id="m_sort" type="number" min="0" v-model="form.sort_order" />
                             </FormField>
-                            <Button type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
+                            <Button v-if="can('core.settings.add_master_data')" type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
                         </form>
                         <p class="mt-2 text-xs text-muted-foreground">{{ t('master.add_hint') }}</p>
                     </CardContent>
@@ -305,20 +305,20 @@ const toggleCharge = (c: ChargeTypeRow) =>
                                         <span v-if="row.is_system" class="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">{{ t('master.system') }}</span>
                                     </td>
                                     <td class="px-4 py-2">
-                                        <Input v-model="row.name" class="h-8" @change="save(row)" />
+                                        <Input v-model="row.name" class="h-8" :disabled="!can('core.settings.edit_master_data')" @change="save(row)" />
                                     </td>
                                     <td class="px-4 py-2">
-                                        <Input v-model="row.name_bn" class="h-8" @change="save(row)" />
+                                        <Input v-model="row.name_bn" class="h-8" :disabled="!can('core.settings.edit_master_data')" @change="save(row)" />
                                     </td>
                                     <td class="px-4 py-2">
-                                        <Input v-model.number="row.sort_order" type="number" min="0" class="h-8" @change="save(row)" />
+                                        <Input v-model.number="row.sort_order" type="number" min="0" class="h-8" :disabled="!can('core.settings.edit_master_data')" @change="save(row)" />
                                     </td>
                                     <td class="px-4 py-2 text-right">
                                         <div class="flex justify-end gap-2">
-                                            <Button size="sm" variant="outline" @click="toggle(row)">
+                                            <Button v-if="can('core.settings.edit_master_data')" size="sm" variant="outline" @click="toggle(row)">
                                                 {{ row.is_active ? t('expenses.switch_off') : t('expenses.switch_on') }}
                                             </Button>
-                                            <Button v-if="!row.is_system" size="sm" variant="ghost" class="text-red-600" @click="remove(row)">
+                                            <Button v-if="!row.is_system && can('core.settings.delete_master_data')" size="sm" variant="ghost" class="text-red-600" @click="remove(row)">
                                                 {{ t('common.delete') }}
                                             </Button>
                                         </div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -83,7 +85,7 @@ const remove = () => confirm(t('common.confirm_delete')) && router.delete(route(
                         <div class="flex gap-2 md:col-span-3">
                             <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                             <Button as-child variant="ghost"><Link :href="editing ? route('rental.assets.show', a!.id) : route('rental.assets.index')">{{ t('common.cancel') }}</Link></Button>
-                            <Button v-if="editing" type="button" variant="ghost" class="ml-auto text-red-600" @click="remove">{{ t('common.delete') }}</Button>
+                            <Button v-if="editing && can('rental.assets.delete')" type="button" variant="ghost" class="ml-auto text-red-600" @click="remove">{{ t('common.delete') }}</Button>
                         </div>
                         <p v-if="editing" class="text-xs text-muted-foreground md:col-span-3">{{ t('assets.retire_hint') }}</p>
                     </form>

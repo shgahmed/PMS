@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import MonthPicker from '@/components/MonthPicker.vue';
@@ -64,7 +66,7 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                                 <option v-for="b in buildings" :key="b.id" :value="b.id">{{ b.name }}</option>
                             </FormSelect>
                         </FormField>
-                        <div><Button type="submit" :disabled="form.processing">{{ t('staff.make_sheet') }}</Button></div>
+                        <div><Button v-if="can('core.payroll.create')" type="submit" :disabled="form.processing">{{ t('staff.make_sheet') }}</Button></div>
                     </form>
                 </CardContent>
             </Card>

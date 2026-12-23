@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -72,7 +74,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                             <FormSelect id="a_method" v-model="form.method"><option v-for="x in methods" :key="x" :value="x">{{ t(`enums.expense_method.${x}`) }}</option></FormSelect>
                         </FormField>
                         <FormField :label="t('staff.reason')" for="a_reason" :error="form.errors.reason" class="md:col-span-2"><Input id="a_reason" v-model="form.reason" /></FormField>
-                        <div class="flex items-end"><Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('core.payroll.add_advance')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button></div>
                         <p v-if="(form.errors as Record<string, string>).status" class="text-sm text-red-600 md:col-span-4">{{ (form.errors as Record<string, string>).status }}</p>
                     </form>
                 </CardContent>
@@ -102,7 +104,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                                 <td class="px-4 py-2 text-right">{{ r.status === 'active' ? money(r.recovered) : '' }}</td>
                                 <td class="px-4 py-2 text-right font-medium" :class="r.left > 0 ? 'text-amber-700' : ''">{{ r.status === 'active' ? money(r.left) : '' }}</td>
                                 <td class="px-4 py-2">{{ r.reason }}</td>
-                                <td class="px-4 py-2 text-right"><Button v-if="r.status === 'active' && r.recovered === 0" size="sm" variant="ghost" @click="cancel(r.id)">{{ t('common.cancel') }}</Button></td>
+                                <td class="px-4 py-2 text-right"><Button v-if="r.status === 'active' && r.recovered === 0 && can('core.payroll.cancel_advance')" size="sm" variant="ghost" @click="cancel(r.id)">{{ t('common.cancel') }}</Button></td>
                             </tr>
                             <tr v-if="advances.data.length === 0"><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
                         </tbody>

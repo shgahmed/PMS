@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AttachedDocuments from '@/components/AttachedDocuments.vue';
+import { usePermission } from '@/composables/usePermission';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -10,9 +12,12 @@ import { useI18n } from 'vue-i18n';
 const props = defineProps<{
     property: Record<string, any>;
     canManage: boolean;
+    documentTypes?: { code: string; label: string }[];
+    canUploadDocuments?: boolean;
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('props.title'), href: '/properties' },
@@ -34,11 +39,9 @@ const remove = () => confirm(t('props.confirm_delete')) && router.delete(route('
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button as-child variant="outline"><Link :href="route('core.properties.index')">{{ t('common.back') }}</Link></Button>
-                    <template v-if="canManage">
-                        <Button as-child variant="outline"><Link :href="route('core.properties.edit', property.id)">{{ t('common.edit') }}</Link></Button>
-                        <Button variant="outline" @click="remove">{{ t('common.delete') }}</Button>
-                    </template>
-                    <Button v-if="property.building?.id" as-child><Link :href="route('rental.buildings.show', property.building.id)">{{ t('props.open_building') }}</Link></Button>
+                    <Button v-if="can('core.properties.edit')" as-child variant="outline"><Link :href="route('core.properties.edit', property.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="can('core.properties.delete')" variant="outline" @click="remove">{{ t('common.delete') }}</Button>
+                    <Button v-if="property.building?.id && can('core.properties.open_building')" as-child><Link :href="route('rental.buildings.show', property.building.id)">{{ t('props.open_building') }}</Link></Button>
                 </div>
             </div>
 
@@ -65,6 +68,14 @@ const remove = () => confirm(t('props.confirm_delete')) && router.delete(route('
                     <div><div class="text-xs text-muted-foreground">{{ t('props.holding_no') }}</div>{{ property.land.holding_no || '—' }}</div>
                 </CardContent>
             </Card>
+
+            <AttachedDocuments
+                owner="property"
+                :owner-id="property.id"
+                :documents="property.documents"
+                :document-types="documentTypes"
+                :can-upload="canUploadDocuments"
+            />
 
             <Card v-if="property.kind === 'vehicle' && property.vehicle">
                 <CardContent class="grid gap-4 pt-6 text-sm md:grid-cols-3">

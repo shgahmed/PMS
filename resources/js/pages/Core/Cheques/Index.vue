@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
@@ -106,11 +108,11 @@ const live = (r: Row) => r.status === 'pending' || r.status === 'deposited';
                     <h1 class="text-2xl font-semibold">{{ t('nav.core.ledger') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('ledger.cheques_help') }}</p>
                 </div>
-                <Button v-if="can.manage" @click="adding = !adding">{{ t('ledger.add_cheque') }}</Button>
+                <Button v-if="canPermission('core.ledger.add_cheque')" @click="adding = !adding">{{ t('ledger.add_cheque') }}</Button>
             </div>
             <LedgerTabs active="cheques" />
 
-            <Card v-if="adding && can.manage">
+            <Card v-if="adding && canPermission('core.ledger.add_cheque')">
                 <CardContent class="pt-6">
                     <form class="grid gap-3 md:grid-cols-4" @submit.prevent="create">
                         <FormField :label="t('ledger.direction')" for="dir" :error="add.errors.direction">
@@ -181,12 +183,12 @@ const live = (r: Row) => r.status === 'pending' || r.status === 'deposited';
                                         <div v-if="r.status_date" class="text-xs text-muted-foreground">{{ r.status_date }}</div>
                                         <div v-if="r.deposit_bank" class="text-xs text-muted-foreground">{{ r.deposit_bank }}</div>
                                     </td>
-                                    <td v-if="can.manage" class="whitespace-nowrap px-3 py-1.5 text-right">
+                                    <td v-if="canPermission('core.ledger.cheque_deposit') || canPermission('core.ledger.cheque_clear') || canPermission('core.ledger.cheque_bounce') || canPermission('core.ledger.cheque_cancel')" class="whitespace-nowrap px-3 py-1.5 text-right">
                                         <template v-if="live(r)">
-                                            <Button v-if="r.direction === 'received' && r.status === 'pending'" size="sm" variant="outline" @click="begin(r.id, 'deposit')">{{ t('ledger.act.deposit') }}</Button>
-                                            <Button v-if="r.direction === 'issued' || r.status === 'deposited'" size="sm" variant="outline" @click="begin(r.id, 'clear')">{{ t('ledger.act.clear') }}</Button>
-                                            <Button size="sm" variant="ghost" @click="begin(r.id, 'bounce')">{{ t('ledger.act.bounce') }}</Button>
-                                            <Button v-if="r.status === 'pending'" size="sm" variant="ghost" @click="begin(r.id, 'cancel')">{{ t('ledger.act.cancel') }}</Button>
+<Button v-if="r.direction === 'received' && r.status === 'pending' && canPermission('core.ledger.cheque_deposit')" size="sm" variant="outline" @click="begin(r.id, 'deposit')">{{ t('ledger.act.deposit') }}</Button>
+                <Button v-if="(r.direction === 'issued' || r.status === 'deposited') && canPermission('core.ledger.cheque_clear')" size="sm" variant="outline" @click="begin(r.id, 'clear')">{{ t('ledger.act.clear') }}</Button>
+                <Button v-if="canPermission('core.ledger.cheque_bounce')" size="sm" variant="ghost" @click="begin(r.id, 'bounce')">{{ t('ledger.act.bounce') }}</Button>
+                <Button v-if="r.status === 'pending' && canPermission('core.ledger.cheque_cancel')" size="sm" variant="ghost" @click="begin(r.id, 'cancel')">{{ t('ledger.act.cancel') }}</Button>
                                         </template>
                                     </td>
                                     <td v-else></td>

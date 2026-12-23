@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -50,13 +52,13 @@ const cancel = () => confirm(t('lab.confirm_cancel')) && router.post(route('cons
                     <p class="text-sm text-muted-foreground">{{ payment.from }} → {{ payment.to }} · {{ project.name }} · {{ money(payment.total) }}</p>
                 </div>
                 <div class="flex gap-2">
-                    <Button v-if="canManage && payment.status === 'draft'" @click="pay">{{ t('lab.pay_now') }}</Button>
-                    <Button v-if="canManage && payment.status === 'draft'" variant="outline" @click="cancel">{{ t('lab.cancel_sheet') }}</Button>
+<Button v-if="can('construction.labour.pay') && payment.status === 'draft'" @click="pay">{{ t('lab.pay_now') }}</Button>
+            <Button v-if="can('construction.labour.cancel_payment') && payment.status === 'draft'" variant="outline" @click="cancel">{{ t('lab.cancel_sheet') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('construction.projects.labour', project.id)">{{ t('lab.back') }}</Link></Button>
                 </div>
             </div>
 
-            <Card v-if="canManage && payment.status === 'draft'">
+            <Card v-if="can('construction.labour.pay') && payment.status === 'draft'">
                 <CardContent class="grid gap-4 pt-6 md:grid-cols-4">
                     <FormField :label="t('lab.paid_on')" for="po" :error="form.errors.paid_on"><Input id="po" type="date" :max="today" v-model="form.paid_on" /></FormField>
                     <FormField :label="t('lab.method')" for="pm" :error="form.errors.payment_method">

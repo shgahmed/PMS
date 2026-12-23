@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -53,7 +55,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
                                 <td class="px-4 py-2 text-right">{{ p.month.missing }}</td>
                                 <td class="px-4 py-2 text-right">
                                     <div class="flex justify-end gap-1">
-                                        <Button v-if="canFill && !p.today_id" as-child size="sm"><Link :href="route('construction.projects.site-reports.create', p.id)">{{ t('sr.new') }}</Link></Button>
+                                        <Button v-if="canFill && !p.today_id && can('construction.sitereport.add')" as-child size="sm"><Link :href="route('construction.projects.site-reports.create', p.id)">{{ t('sr.new') }}</Link></Button>
                                         <Button v-else-if="p.today_id" as-child size="sm" variant="outline"><Link :href="route('construction.projects.site-reports.show', [p.id, p.today_id])">{{ t('common.view') }}</Link></Button>
                                         <Button as-child size="sm" variant="outline"><Link :href="route('construction.projects.site-reports', p.id)">{{ t('sr.open') }}</Link></Button>
                                     </div>

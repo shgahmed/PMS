@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CategoryPicker from '@/components/CategoryPicker.vue';
+import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,8 @@ const props = defineProps<{
     buildings: { id: number; code: string; name: string; type: string; floors: { id: number; name: string }[] }[];
     options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; statuses: string[]; furnishing: string[] };
     defaultBuildingId: number | null;
+    documentTypes?: { code: string; label: string }[];
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
 }>();
 
 const { t } = useI18n();
@@ -62,6 +65,7 @@ const form = useForm({
     furnishing: props.unit?.furnishing ?? 'unfurnished',
     status: props.unit?.status ?? 'vacant',
     notes: props.unit?.notes ?? '',
+    documents: [{ type: '', file: null as File | null }],
 });
 
 const floors = computed(() => props.buildings.find((b) => b.id === Number(form.building_id))?.floors ?? []);
@@ -95,8 +99,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 const submit = () => {
-    if (props.unit) form.put(route('rental.units.update', props.unit.id));
-    else form.post(route('rental.units.store'));
+    const options = { forceFormData: true };
+    if (props.unit) form.put(route('rental.units.update', props.unit.id), options);
+    else form.post(route('rental.units.store'), options);
 };
 </script>
 
@@ -210,6 +215,17 @@ const submit = () => {
                     <FormField :label="t('common.notes')" for="notes" :error="form.errors.notes">
                         <Input id="notes" v-model="form.notes" />
                     </FormField>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardContent class="pt-6">
+                    <DocumentUploadFields
+                        v-model="form.documents"
+                        :types="documentTypes"
+                        :saved="documents"
+                        :errors="form.errors as Record<string, string | undefined>"
+                    />
                 </CardContent>
             </Card>
 

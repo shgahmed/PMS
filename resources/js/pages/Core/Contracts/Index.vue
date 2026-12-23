@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -84,8 +86,8 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                     <p class="text-sm text-muted-foreground">{{ t('contracts.hint') }}</p>
                 </div>
                 <div class="flex gap-2">
-                    <Button as-child variant="outline"><Link :href="route('core.vendors.index')">{{ t('nav.core.vendors') }}</Link></Button>
-                    <Button as-child><Link :href="route('core.contracts.create')">{{ t('contracts.add') }}</Link></Button>
+<Button v-if="can('core.contracts.open_vendors')" as-child variant="outline"><Link :href="route('core.vendors.index')">{{ t('nav.core.vendors') }}</Link></Button>
+            <Button v-if="can('core.contracts.add')" as-child><Link :href="route('core.contracts.create')">{{ t('contracts.add') }}</Link></Button>
                 </div>
             </div>
 
@@ -133,11 +135,11 @@ const remove = (id: number) => confirm(t('common.confirm_delete')) && router.del
                                     <div v-if="r.state !== 'terminated'" class="mt-0.5 text-xs text-muted-foreground">{{ left(r) }}</div>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button v-if="r.has_file" as-child size="sm" variant="ghost"><a :href="route('core.contracts.file', r.id)" target="_blank">{{ t('contracts.file') }}</a></Button>
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.contracts.edit', r.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button v-if="r.state === 'terminated'" size="sm" variant="ghost" @click="act('core.contracts.reactivate', r.id)">{{ t('contracts.reactivate') }}</Button>
-                                    <Button v-else size="sm" variant="ghost" @click="act('core.contracts.terminate', r.id)">{{ t('contracts.end') }}</Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="r.has_file && can('core.contracts.download')" as-child size="sm" variant="ghost"><a :href="route('core.contracts.file', r.id)" target="_blank">{{ t('contracts.file') }}</a></Button>
+                                    <Button v-if="can('core.contracts.edit')" as-child size="sm" variant="outline"><Link :href="route('core.contracts.edit', r.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="r.state === 'terminated' && can('core.contracts.reactivate')" size="sm" variant="ghost" @click="act('core.contracts.reactivate', r.id)">{{ t('contracts.reactivate') }}</Button>
+                                    <Button v-else-if="r.state !== 'terminated' && can('core.contracts.terminate')" size="sm" variant="ghost" @click="act('core.contracts.terminate', r.id)">{{ t('contracts.end') }}</Button>
+                                    <Button v-if="can('core.contracts.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="contracts.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

@@ -66,6 +66,26 @@ class CoreServiceProvider extends ServiceProvider
                 return true;
             }
 
+            // On a button's own request, that button's permission decides the older permission checks.
+            $button = \Modules\Core\Support\ButtonPermissions::forRequest(request());
+            // Cancelling an approved expense still needs the approve permission, so that check stays as it is.
+            $keepsOwnCheck = $button && $button[0] === 'core.expenses.cancel' && $ability === 'core.expenses.approve';
+
+            $approvalDecision = $button && in_array($button[0], ['core.approvals.approve', 'core.approvals.reject', 'core.approvals.unapprove'], true);
+
+            if ($button && ! $keepsOwnCheck && ! $approvalDecision && $ability !== $button[0] && in_array($ability, $button[1], true)) {
+                $allowed = $user->can($button[0]);
+                foreach ($button[2] ?? [] as $extra) {
+                    $allowed = $allowed && $user->can($extra);
+                }
+
+                return $allowed;
+            }
+
+            if (\Modules\Core\Support\ButtonPermissions::inheritedFromDirectPermission($user, (string) $ability)) {
+                return true;
+            }
+
             $effect = method_exists($user, 'permissionOverrides')
                 ? $user->permissionOverrides->firstWhere('permission', $ability)?->effect
                 : null;

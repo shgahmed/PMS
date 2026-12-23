@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import ApprovalSignatures, { type SignatureRow } from '@/components/ApprovalSignatures.vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
@@ -67,10 +69,10 @@ const submitReason = () =>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button as-child variant="outline"><Link :href="route('core.expenses.index')">{{ t('common.back') }}</Link></Button>
-                    <Button v-if="canEdit" as-child variant="outline"><Link :href="route('core.expenses.edit', x.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="canEdit && can('core.expenses.edit')" as-child variant="outline"><Link :href="route('core.expenses.edit', x.id)">{{ t('common.edit') }}</Link></Button>
                     <Button v-if="canApprove" @click="approve">{{ t('expenses.approve') }}</Button>
-                    <Button v-if="canApprove" variant="destructive" @click="mode = 'reject'">{{ t('expenses.reject') }}</Button>
-                    <Button v-if="canCancel" variant="outline" @click="mode = 'cancel'">{{ t('expenses.cancel') }}</Button>
+                    <Button v-if="canApprove && can('core.expenses.reject')" variant="destructive" @click="mode = 'reject'">{{ t('expenses.reject') }}</Button>
+                    <Button v-if="canCancel && can('core.expenses.cancel')" variant="outline" @click="mode = 'cancel'">{{ t('expenses.cancel') }}</Button>
                 </div>
             </div>
 
@@ -108,7 +110,7 @@ const submitReason = () =>
                 </CardContent>
             </Card>
 
-            <Card v-if="x.has_receipt" class="max-w-3xl">
+            <Card v-if="x.has_receipt && can('core.expenses.receipt')" class="max-w-3xl">
                 <CardContent class="flex flex-col gap-2 pt-6">
                     <div class="text-sm font-medium">{{ t('expenses.receipt') }}</div>
                     <a :href="route('core.expenses.receipt', x.id)" target="_blank" rel="noopener">

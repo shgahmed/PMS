@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AttachedDocuments from '@/components/AttachedDocuments.vue';
+import { usePermission } from '@/composables/usePermission';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -38,9 +40,13 @@ const props = defineProps<{
         rent: number;
     }[];
     canManage: boolean;
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    documentTypes?: { code: string; label: string }[];
+    canUploadDocuments?: boolean;
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('nav.rental.units'), href: '/rental/units' },
@@ -62,8 +68,8 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button as-child variant="outline"><Link :href="route('rental.buildings.show', unit.building_id)">{{ t('nav.rental.buildings') }}</Link></Button>
-                    <Button v-if="canManage" as-child variant="outline"><Link :href="route('rental.units.edit', unit.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="can('rental.units.building')" as-child variant="outline"><Link :href="route('rental.buildings.show', unit.building_id)">{{ t('nav.rental.buildings') }}</Link></Button>
+                    <Button v-if="can('rental.units.edit')" as-child variant="outline"><Link :href="route('rental.units.edit', unit.id)">{{ t('common.edit') }}</Link></Button>
                     <Button as-child variant="outline"><Link :href="route('rental.units.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>
@@ -98,6 +104,14 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                     <p v-if="leases.length === 0" class="px-4 py-6 text-center text-sm text-muted-foreground">{{ t('common.no_data') }}</p>
                 </CardContent>
             </Card>
+
+            <AttachedDocuments
+                owner="unit"
+                :owner-id="unit.id"
+                :documents="documents"
+                :document-types="documentTypes"
+                :can-upload="canUploadDocuments"
+            />
         </div>
     </AppLayout>
 </template>

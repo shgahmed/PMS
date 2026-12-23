@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -144,12 +146,12 @@ const unapprove = (r: Row) => {
                                     <template v-if="r.status === 'pending'">
                                         <span v-if="r.own && !isOwner" class="text-xs text-muted-foreground">{{ t('approvals.own') }}</span>
                                         <div v-else-if="r.can_decide" class="flex flex-wrap gap-2">
-                                            <Button size="sm" @click="approve(r)">{{ t('approvals.approve') }}</Button>
-                                            <Button size="sm" variant="outline" @click="reject(r)">{{ t('approvals.reject') }}</Button>
+                                            <Button v-if="can('core.approvals.approve')" size="sm" @click="approve(r)">{{ t('approvals.approve') }}</Button>
+                                            <Button v-if="can('core.approvals.reject')" size="sm" variant="outline" @click="reject(r)">{{ t('approvals.reject') }}</Button>
                                         </div>
                                         <span v-else class="text-xs text-muted-foreground">{{ t('approvals.waiting') }}</span>
                                         <div v-if="r.can_unapprove" class="mt-1">
-                                            <Button size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="unapprove(r)">{{ t('approvals.unapprove') }}</Button>
+                                            <Button v-if="can('core.approvals.unapprove')" size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="unapprove(r)">{{ t('approvals.unapprove') }}</Button>
                                         </div>
                                     </template>
                                     <template v-else>
@@ -157,7 +159,7 @@ const unapprove = (r: Row) => {
                                         <div class="mt-0.5 text-xs text-muted-foreground">{{ r.decider }} · {{ r.decided_at }}</div>
                                         <div v-if="r.note" class="text-xs text-muted-foreground">“{{ r.note }}”</div>
                                         <div v-if="r.can_unapprove" class="mt-1">
-                                            <Button size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="unapprove(r)">{{ t('approvals.unapprove') }}</Button>
+                                            <Button v-if="can('core.approvals.unapprove')" size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="unapprove(r)">{{ t('approvals.unapprove') }}</Button>
                                         </div>
                                     </template>
                                 </td>

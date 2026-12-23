@@ -182,10 +182,10 @@ class PurchaseOrderController
                 ? $this->approvals->signaturesFor($po)
                 : [],
             'can' => [
-                'edit' => $po->isEditable() && $user->can('core.purchasing.manage'),
-                'submit' => $po->isEditable() && $user->can('core.purchasing.manage'),
-                'cancel' => in_array($po->status, ['draft', 'pending', 'rejected', 'approved'], true) && $user->can('core.purchasing.manage'),
-                'delete' => $po->status === 'draft' && $chain->isEmpty() && $user->can('core.purchasing.manage'),
+                'edit' => $po->isEditable() && ($user->can('core.purchasing.manage') || $user->can('core.purchasing.edit')),
+                'submit' => $po->isEditable() && ($user->can('core.purchasing.manage') || $user->can('core.purchasing.submit')),
+                'cancel' => in_array($po->status, ['draft', 'pending', 'rejected', 'approved'], true) && ($user->can('core.purchasing.manage') || $user->can('core.purchasing.cancel')),
+                'delete' => $po->status === 'draft' && $chain->isEmpty() && ($user->can('core.purchasing.manage') || $user->can('core.purchasing.delete')),
                 'receive' => in_array($po->status, PurchaseOrder::RECEIVABLE, true) && InventoryAbility::canReceive($user),
                 'close' => $po->status === 'partial' && InventoryAbility::canReceive($user),
             ],

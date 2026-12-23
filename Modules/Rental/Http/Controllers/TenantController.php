@@ -17,7 +17,10 @@ use Modules\Rental\Services\WhatsAppLink;
 
 class TenantController
 {
-    public function __construct(private readonly WhatsAppLink $wa) {}
+    public function __construct(
+        private readonly WhatsAppLink $wa,
+        private readonly \Modules\Core\Services\AttachedDocumentService $attachments,
+    ) {}
 
     private const FIELDS = [
         'name', 'category', 'business_name', 'business_type', 'authorized_person', 'designation',
@@ -47,6 +50,8 @@ class TenantController
             'categories' => Tenant::CATEGORIES,
             'types' => Tenant::TYPES,
             'canManage' => $request->user()->can('rental.tenants.manage'),
+            'canImport' => $request->user()->can('rental.tenants.import'),
+            'canExport' => $request->user()->can('rental.tenants.export'),
         ]);
     }
 
@@ -78,21 +83,34 @@ class TenantController
                 'pending_docs' => $pendingDocs,
             ],
             'canManage' => $request->user()->can('rental.tenants.manage'),
+            'documents' => $this->attachments->list('tenant', $tenant->id),
+            'documentTypes' => $this->attachments->types(),
+            'attachmentOwner' => 'tenant',
+            'attachmentId' => $tenant->id,
+            'canUploadDocuments' => $request->user()->can('rental.tenants.manage'),
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('Rental/Tenants/Form', ['tenant' => null, 'options' => $this->options()]);
+        return Inertia::render('Rental/Tenants/Form', [
+            'tenant' => null,
+            'options' => $this->options(),
+            'documentTypes' => $this->attachments->types(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         [$data, $members] = $this->validated($request);
+        $documents = $this->attachments->validated($request);
 
-        DB::transaction(function () use ($data, $members) {
+        $tenant = DB::transaction(function () use ($data, $members, $documents, $request) {
             $tenant = Tenant::create($data);
             $tenant->familyMembers()->createMany($members);
+            $this->attachments->store('tenant', $tenant->id, $documents, $request->user());
+
+            return $tenant;
         });
 
         return redirect()->route('rental.tenants.index')->with('success', 'Tenant created.');
@@ -105,17 +123,21 @@ class TenantController
                 'family_members' => $tenant->familyMembers()->get(['name', 'relation', 'age', 'nid']),
             ],
             'options' => $this->options(),
+            'documentTypes' => $this->attachments->types(),
+            'documents' => $this->attachments->list('tenant', $tenant->id),
         ]);
     }
 
     public function update(Request $request, Tenant $tenant): RedirectResponse
     {
         [$data, $members] = $this->validated($request, $tenant);
+        $documents = $this->attachments->validated($request);
 
-        DB::transaction(function () use ($tenant, $data, $members) {
+        DB::transaction(function () use ($tenant, $data, $members, $documents, $request) {
             $tenant->update($data);
             $tenant->familyMembers()->delete();
             $tenant->familyMembers()->createMany($members);
+            $this->attachments->store('tenant', $tenant->id, $documents, $request->user());
         });
 
         return redirect()->route('rental.tenants.index')->with('success', 'Tenant updated.');

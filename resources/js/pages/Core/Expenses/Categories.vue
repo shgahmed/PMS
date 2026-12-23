@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -57,7 +59,7 @@ const label = (c: Cat) => (locale.value === 'bn' && c.name_bn ? c.name_bn : c.na
                                 <option v-for="o in types" :key="o" :value="o">{{ t(`enums.category_type.${o}`) }}</option>
                             </FormSelect>
                         </FormField>
-                        <Button type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
+                        <Button v-if="can('core.expenses.add_category')" type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
                     </form>
                     <p class="mt-2 text-xs text-muted-foreground">{{ t('expenses.capital_hint') }}</p>
                 </CardContent>
@@ -80,7 +82,7 @@ const label = (c: Cat) => (locale.value === 'bn' && c.name_bn ? c.name_bn : c.na
                                 <td class="px-4 py-2">{{ t(`enums.category_type.${c.type}`) }}</td>
                                 <td class="px-4 py-2 text-right">{{ c.expenses_count }}</td>
                                 <td class="px-4 py-2 text-right">
-                                    <Button size="sm" variant="outline" @click="toggle(c)">{{ c.is_active ? t('expenses.switch_off') : t('expenses.switch_on') }}</Button>
+                                    <Button v-if="can('core.expenses.toggle_category')" size="sm" variant="outline" @click="toggle(c)">{{ c.is_active ? t('expenses.switch_off') : t('expenses.switch_on') }}</Button>
                                 </td>
                             </tr>
                         </tbody>

@@ -5,7 +5,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import { usePermission } from '@/composables/usePermission';
 import { computed } from 'vue';
+
+const { can } = usePermission();
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -51,7 +54,7 @@ const money = (v: string) => Number(v).toLocaleString(undefined, { minimumFracti
                                 <td class="px-3 py-1.5 text-right">{{ money(i.balance) }}</td>
                                 <td class="px-3 py-1.5">{{ i.final ? t('ledger.finalized_by', { at: i.at, by: i.by ?? '' }) : t('ledger.draft') }}</td>
                                 <td class="px-3 py-1.5">{{ i.note }}</td>
-                                <td class="px-3 py-1.5 text-right"><Link :href="route('core.ledger.banks.reconcile', i.id)" class="underline">{{ t('ledger.open') }}</Link></td>
+                                <td class="px-3 py-1.5 text-right"><Link v-if="can('core.ledger.continue_reconciliation')" :href="route('core.ledger.banks.reconcile', i.id)" class="underline">{{ t('ledger.open') }}</Link></td>
                             </tr>
                             <tr v-if="items.length === 0"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
                         </tbody>

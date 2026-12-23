@@ -50,7 +50,7 @@ class PettyCashController
                 'float_amount' => $a->float_amount, 'balance' => $a->balance, 'is_active' => $a->is_active,
             ]);
 
-        $manage = $request->user()->can('core.pettycash.manage');
+        $manage = $request->user()->can('core.pettycash.manage') || $request->user()->can('core.pettycash.open');
 
         return Inertia::render('Core/PettyCash/Index', [
             'accounts' => $accounts,

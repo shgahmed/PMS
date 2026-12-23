@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -53,7 +55,7 @@ const remove = (id: number) => confirm(t('recurring.confirm_delete')) && router.
                     <h1 class="text-2xl font-semibold">{{ t('nav.core.recurring') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('recurring.subtitle') }}</p>
                 </div>
-                <Button as-child><Link :href="route('core.recurring.create')">{{ t('recurring.add') }}</Link></Button>
+                <Button v-if="can('core.recurring.add')" as-child><Link :href="route('core.recurring.create')">{{ t('recurring.add') }}</Link></Button>
             </div>
 
             <p v-for="(m, i) in errors" :key="i" class="rounded-md bg-red-100 px-3 py-2 text-sm text-red-800">{{ m }}</p>
@@ -97,10 +99,10 @@ const remove = (id: number) => confirm(t('recurring.confirm_delete')) && router.
                                 </td>
                                 <td class="px-4 py-2 text-right">{{ r.generated }}</td>
                                 <td class="flex flex-wrap justify-end gap-1 px-4 py-2">
-                                    <Button v-if="r.due_now" size="sm" @click="run(r.id)">{{ t('recurring.make_now') }}</Button>
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.recurring.edit', r.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button v-if="r.is_active || r.next_run_on" size="sm" variant="outline" @click="toggle(r.id)">{{ r.is_active ? t('recurring.pause') : t('recurring.resume') }}</Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="r.due_now && can('core.recurring.run')" size="sm" @click="run(r.id)">{{ t('recurring.make_now') }}</Button>
+                                    <Button v-if="can('core.recurring.edit')" as-child size="sm" variant="outline"><Link :href="route('core.recurring.edit', r.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="(r.is_active || r.next_run_on) && can('core.recurring.pause')" size="sm" variant="outline" @click="toggle(r.id)">{{ r.is_active ? t('recurring.pause') : t('recurring.resume') }}</Button>
+                                    <Button v-if="can('core.recurring.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="rows.length === 0"><td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

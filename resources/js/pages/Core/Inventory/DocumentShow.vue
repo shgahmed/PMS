@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -62,7 +64,7 @@ const details = computed(
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ doc.doc_no }} <span class="text-base font-normal text-muted-foreground">{{ t(`enums.stock_doc.${doc.type}`) }}</span></h1>
                 <div class="flex gap-2">
-                    <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
+                    <Button v-if="can('core.inventory.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('core.inventory.documents.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>

@@ -56,6 +56,9 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'roles' => fn () => $user ? $user->getRoleNames()->values() : [],
                 'permissions' => fn () => $this->permissionsFor($user),
+                'deniedPermissions' => fn () => $user && method_exists($user, 'permissionOverrides')
+                    ? $user->permissionOverrides->where('effect', 'deny')->pluck('permission')->values()
+                    : [],
                 'approvalPerson' => fn () => $user
                     ? in_array((int) $user->id, app(ApprovalService::class)->allApprovalPersonIds(), true)
                     : false,

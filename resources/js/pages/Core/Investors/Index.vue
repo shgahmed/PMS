@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -29,7 +31,7 @@ const remove = (id: number) => confirm(t('investors.confirm_delete')) && router.
                     <h1 class="text-2xl font-semibold">{{ t('investors.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('investors.subtitle') }}</p>
                 </div>
-                <Button as-child><Link :href="route('core.investors.create')">{{ t('investors.add') }}</Link></Button>
+                <Button v-if="can('core.investors.add')" as-child><Link :href="route('core.investors.create')">{{ t('investors.add') }}</Link></Button>
             </div>
 
             <Card>
@@ -52,9 +54,9 @@ const remove = (id: number) => confirm(t('investors.confirm_delete')) && router.
                                 <td class="px-3 py-2"><div v-for="s in i.shares" :key="s.building ?? ''">{{ s.building }}: {{ s.percent }}%</div><span v-if="!i.shares.length" class="text-muted-foreground">-</span></td>
                                 <td class="px-3 py-2">{{ i.login ?? '-' }}</td>
                                 <td class="whitespace-nowrap px-3 py-2 text-right">
-                                    <Button as-child variant="ghost" size="sm"><Link :href="route('core.investors.statement', i.id)">{{ t('investors.statement') }}</Link></Button>
-                                    <Button as-child variant="ghost" size="sm"><Link :href="route('core.investors.edit', i.id)">{{ t('common.edit') }}</Link></Button>
-                                    <Button variant="ghost" size="sm" class="text-red-700" @click="remove(i.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('core.investors.statement')" as-child variant="ghost" size="sm"><Link :href="route('core.investors.statement', i.id)">{{ t('investors.statement') }}</Link></Button>
+                                    <Button v-if="can('core.investors.edit')" as-child variant="ghost" size="sm"><Link :href="route('core.investors.edit', i.id)">{{ t('common.edit') }}</Link></Button>
+                                    <Button v-if="can('core.investors.delete')" variant="ghost" size="sm" class="text-red-700" @click="remove(i.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                         </tbody>

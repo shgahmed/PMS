@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -69,7 +71,7 @@ const badge = (s: string) =>
                     <h1 class="text-2xl font-semibold">{{ t('cons.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('cons.hint') }}</p>
                 </div>
-                <Button v-if="canManage" as-child><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
+                <Button v-if="can('construction.projects.add')" as-child><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -114,13 +116,13 @@ const badge = (s: string) =>
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('construction.projects.schedule', r.id)">{{ t('cons.schedule') }}</Link></Button>
+                                    <Button v-if="can('construction.projects.open_schedule')" as-child size="sm" variant="outline"><Link :href="route('construction.projects.schedule', r.id)">{{ t('cons.schedule') }}</Link></Button>
                                 </td>
                             </tr>
                             <tr v-if="projects.length === 0">
                                 <td colspan="7" class="px-4 py-10 text-center">
                                     <p class="text-muted-foreground">{{ t('cons.empty') }}</p>
-                                    <Button v-if="canManage" as-child class="mt-3"><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
+                                    <Button v-if="can('construction.projects.add')" as-child class="mt-3"><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
                                 </td>
                             </tr>
                         </tbody>

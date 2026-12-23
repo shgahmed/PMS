@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -80,7 +82,7 @@ const left = (r: Row) => (r.days_left < 0 ? t('lifecycle.over_n', { n: Math.abs(
                                 <th class="px-4 py-2">{{ t('leases.end_date') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('lifecycle.current_rent') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('lifecycle.suggested_rent') }}</th>
-                                <th v-if="canManage" class="px-4 py-2"></th>
+                                <th class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -100,15 +102,15 @@ const left = (r: Row) => (r.days_left < 0 ? t('lifecycle.over_n', { n: Math.abs(
                                     {{ money(r.suggested_rent) }}
                                     <div v-if="r.increment_pct > 0" class="text-xs text-muted-foreground">+{{ r.increment_pct }}%</div>
                                 </td>
-                                <td v-if="canManage" class="px-4 py-2">
+                                <td class="px-4 py-2">
                                     <div class="flex justify-end gap-2">
-                                        <Button v-if="!r.planned_move_out" size="sm" as-child>
+                                        <Button v-if="can('rental.leases.renew') && !r.planned_move_out" size="sm" as-child>
                                             <Link :href="route('rental.leases.create', { renew: r.id })">{{ t('lifecycle.renew') }}</Link>
                                         </Button>
-                                        <Button size="sm" variant="outline" as-child>
+                                        <Button v-if="can('rental.leases.notice')" size="sm" variant="outline" as-child>
                                             <Link :href="route('rental.leases.show', r.id)">{{ t('lifecycle.notice') }}</Link>
                                         </Button>
-                                        <Button size="sm" variant="destructive" as-child>
+                                        <Button v-if="can('rental.leases.move_out')" size="sm" variant="destructive" as-child>
                                             <Link :href="route('rental.leases.move-out', r.id)">{{ t('lifecycle.move_out') }}</Link>
                                         </Button>
                                     </div>

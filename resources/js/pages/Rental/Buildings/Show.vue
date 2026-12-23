@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AttachedDocuments from '@/components/AttachedDocuments.vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,7 +26,17 @@ const props = defineProps<{
     };
     floors: { id: number; name: string; level_no: number; units_count: number; occupied_count: number }[];
     canManage: boolean;
+    documents?: SavedDocument[];
+    documentTypes?: { code: string; label: string }[];
+    canUploadDocuments?: boolean;
 }>();
+
+interface SavedDocument {
+    id: number;
+    document_type: string;
+    original_name: string;
+    url: string;
+}
 
 const { t } = useI18n();
 const { can } = usePermission();
@@ -70,13 +81,13 @@ const removeBuilding = () => {
                     <p v-if="building.address || building.area" class="text-sm">{{ [building.address, building.area].filter(Boolean).join(', ') }}</p>
                 </div>
                 <div class="flex gap-2">
-                    <Button v-if="can('rental.units.view')" as-child variant="outline">
+                    <Button v-if="can('rental.buildings.units')" as-child variant="outline">
                         <Link :href="route('rental.units.index', { building_id: building.id })">{{ t('nav.rental.units') }}</Link>
                     </Button>
-                    <Button v-if="canManage" as-child variant="outline">
+                    <Button v-if="can('rental.buildings.edit')" as-child variant="outline">
                         <Link :href="route('rental.buildings.edit', building.id)">{{ t('common.edit') }}</Link>
                     </Button>
-                    <Button v-if="canManage" variant="destructive" @click="removeBuilding">{{ t('common.delete') }}</Button>
+                    <Button v-if="can('rental.buildings.delete')" variant="destructive" @click="removeBuilding">{{ t('common.delete') }}</Button>
                 </div>
             </div>
 
@@ -92,7 +103,7 @@ const removeBuilding = () => {
                                 <th class="px-4 py-2">{{ t('common.name') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('buildings.units') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('buildings.occupied') }}</th>
-                                <th v-if="canManage" class="px-4 py-2"></th>
+                                <th v-if="can('rental.buildings.delete_floor')" class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -101,7 +112,7 @@ const removeBuilding = () => {
                                 <td class="px-4 py-2 font-medium">{{ f.name }}</td>
                                 <td class="px-4 py-2 text-right">{{ f.units_count }}</td>
                                 <td class="px-4 py-2 text-right">{{ f.occupied_count }}</td>
-                                <td v-if="canManage" class="px-4 py-2 text-right">
+                                <td v-if="can('rental.buildings.delete_floor')" class="px-4 py-2 text-right">
                                     <Button size="sm" variant="ghost" :disabled="f.units_count > 0" @click="removeFloor(f.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
@@ -111,7 +122,7 @@ const removeBuilding = () => {
                         </tbody>
                     </table>
 
-                    <form v-if="canManage" class="flex flex-wrap items-end gap-3 border-t p-4" @submit.prevent="addFloor">
+                    <form v-if="can('rental.buildings.add_floor')" class="flex flex-wrap items-end gap-3 border-t p-4" @submit.prevent="addFloor">
                         <FormField :label="t('buildings.level_no')" for="level_no" :error="floorForm.errors.level_no">
                             <Input id="level_no" type="number" v-model="floorForm.level_no" required class="w-32" />
                         </FormField>
@@ -122,6 +133,14 @@ const removeBuilding = () => {
                     </form>
                 </CardContent>
             </Card>
+
+            <AttachedDocuments
+                owner="building"
+                :owner-id="building.id"
+                :documents="documents"
+                :document-types="documentTypes"
+                :can-upload="canUploadDocuments"
+            />
         </div>
     </AppLayout>
 </template>

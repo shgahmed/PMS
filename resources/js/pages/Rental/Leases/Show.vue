@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -150,13 +152,13 @@ const terms = computed(() => [
                         {{ t('leases.renewed_as') }}: <Link :href="route('rental.leases.show', l.successor_id)" class="underline">#{{ l.successor_id }}</Link>
                     </p>
                 </div>
-                <div v-if="canManage" class="flex flex-wrap gap-2">
-                    <Button v-if="l.status === 'draft'" @click="activate">{{ t('leases.activate') }}</Button>
-                    <Button v-if="holding" as-child variant="outline">
+                <div class="flex flex-wrap gap-2">
+                    <Button v-if="can('rental.leases.activate') && l.status === 'draft'" @click="activate">{{ t('leases.activate') }}</Button>
+                    <Button v-if="can('rental.leases.renew') && holding" as-child variant="outline">
                         <Link :href="route('rental.leases.create', { renew: l.id })">{{ t('leases.renew') }}</Link>
                     </Button>
-                    <Button v-if="holding" variant="destructive" @click="showTerminate = !showTerminate">{{ t('leases.terminate') }}</Button>
-                    <Button v-if="canSettle" as-child>
+                    <Button v-if="can('rental.leases.terminate') && holding" variant="destructive" @click="showTerminate = !showTerminate">{{ t('leases.terminate') }}</Button>
+                    <Button v-if="can('rental.leases.move_out') && canSettle" as-child>
                         <Link :href="route('rental.leases.move-out', l.id)">{{ t('lifecycle.settle_btn') }}</Link>
                     </Button>
                 </div>
@@ -189,7 +191,7 @@ const terms = computed(() => [
                     <p v-if="l.termination_reason" class="md:col-span-2">{{ t('leases.reason') }}: {{ l.termination_reason }}</p>
                 </CardContent>
                 <form
-                    v-if="canManage && termsEditable"
+                    v-if="can('rental.leases.correct_terms') && termsEditable"
                     class="grid items-end gap-3 border-t p-4 md:grid-cols-3"
                     @submit.prevent="saveTerms"
                 >
@@ -253,7 +255,7 @@ const terms = computed(() => [
                         <span v-if="notice.note"> — {{ notice.note }}</span>
                     </p>
                     <p v-else class="text-muted-foreground">{{ t('lifecycle.no_notice') }}</p>
-                    <form v-if="canManage && holding" class="grid items-end gap-3 md:grid-cols-5" @submit.prevent="saveNotice">
+                    <form v-if="can('rental.leases.notice') && holding" class="grid items-end gap-3 md:grid-cols-5" @submit.prevent="saveNotice">
                         <FormField :label="t('lifecycle.notice_given_on')" for="n_given" :error="noticeForm.errors.given_on"><Input id="n_given" type="date" :max="today" v-model="noticeForm.given_on" required /></FormField>
                         <FormField :label="t('lifecycle.planned_move_out')" for="n_out" :error="noticeForm.errors.move_out_on"><Input id="n_out" type="date" v-model="noticeForm.move_out_on" required /></FormField>
                         <FormField :label="t('lifecycle.notice_note')" for="n_note" :error="noticeForm.errors.note" class="md:col-span-1"><Input id="n_note" v-model="noticeForm.note" /></FormField>
@@ -287,13 +289,13 @@ const terms = computed(() => [
                         </tbody>
                     </table>
                     <p v-else class="px-4 py-3 text-sm text-muted-foreground">{{ t('common.no_data') }}</p>
-                    <form v-if="canManage && rentEditable" class="grid items-end gap-3 border-t p-4 md:grid-cols-5" @submit.prevent="saveRent">
+                    <form v-if="can('rental.leases.change_rent') && rentEditable" class="grid items-end gap-3 border-t p-4 md:grid-cols-5" @submit.prevent="saveRent">
                         <FormField :label="t('lifecycle.new_rent')" for="r_new" :error="rentForm.errors.new_rent"><Input id="r_new" type="number" step="0.01" min="0" v-model="rentForm.new_rent" required /></FormField>
                         <FormField :label="t('lifecycle.effective_on')" for="r_eff" :error="rentForm.errors.effective_on"><Input id="r_eff" type="date" :min="l.start_date" v-model="rentForm.effective_on" required /></FormField>
                         <FormField :label="t('common.notes')" for="r_note" :error="rentForm.errors.note" class="md:col-span-2"><Input id="r_note" v-model="rentForm.note" /></FormField>
                         <Button type="submit" :disabled="rentForm.processing">{{ t('lifecycle.apply') }}</Button>
                     </form>
-                    <p v-if="canManage && rentEditable" class="border-t px-4 py-2 text-xs text-muted-foreground">{{ t('lifecycle.rent_change_hint') }}</p>
+                    <p v-if="can('rental.leases.change_rent') && rentEditable" class="border-t px-4 py-2 text-xs text-muted-foreground">{{ t('lifecycle.rent_change_hint') }}</p>
                 </CardContent>
             </Card>
 
@@ -305,7 +307,7 @@ const terms = computed(() => [
                             <tr v-for="c in charges" :key="c.id" class="border-t">
                                 <td class="px-4 py-2">{{ typeName(c) }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(c.amount) }}</td>
-                                <td v-if="canManage" class="px-4 py-2 text-right">
+                                <td v-if="can('rental.leases.delete_charge')" class="px-4 py-2 text-right">
                                     <Button size="sm" variant="ghost" @click="removeCharge(c.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
@@ -313,7 +315,7 @@ const terms = computed(() => [
                         </tbody>
                     </table>
                     <p class="border-t px-4 py-2 text-xs text-muted-foreground">{{ t('leases.fixed_charges_hint') }}</p>
-                    <form v-if="canManage && holding" class="grid items-end gap-3 border-t p-4 md:grid-cols-4" @submit.prevent="addCharge">
+                    <form v-if="can('rental.leases.add_charge') && holding" class="grid items-end gap-3 border-t p-4 md:grid-cols-4" @submit.prevent="addCharge">
                         <FormField :label="t('leases.charge_type')" for="c_type" :error="chargeForm.errors.charge_type_id">
                             <FormSelect id="c_type" v-model="chargeForm.charge_type_id" :placeholder="t('common.select')">
                                 <option v-for="o in chargeTypes" :key="o.id" :value="o.id">{{ typeName(o) }}</option>
@@ -355,7 +357,7 @@ const terms = computed(() => [
                         </tbody>
                     </table>
 
-                    <form v-if="canManage && l.status !== 'renewed'" class="grid items-end gap-3 border-t p-4 md:grid-cols-6" @submit.prevent="addDeposit">
+                    <form v-if="can('rental.leases.add_deposit') && l.status !== 'renewed'" class="grid items-end gap-3 border-t p-4 md:grid-cols-6" @submit.prevent="addDeposit">
                         <FormField :label="t('leases.entry_type')" for="d_type" :error="depositForm.errors.type">
                             <FormSelect id="d_type" v-model="depositForm.type">
                                 <option v-for="o in depositTypes" :key="o" :value="o">{{ t(`enums.deposit_type.${o}`) }}</option>

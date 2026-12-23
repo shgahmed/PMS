@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -87,12 +89,12 @@ const comment = () => commentForm.post(route('rental.complaints.comment', c.valu
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.complaints.index')">{{ t('common.back') }}</Link></Button>
-                    <Button v-if="can.start" @click="start">{{ t('complaints.start') }}</Button>
-                    <Button v-if="can.resolve" @click="mode = 'resolve'">{{ t('complaints.resolve') }}</Button>
-                    <Button v-if="can.assign" variant="outline" @click="mode = 'assign'">{{ c.assignee ? t('complaints.reassign') : t('complaints.assign') }}</Button>
-                    <Button v-if="can.close" @click="closeTicket">{{ t('complaints.close') }}</Button>
-                    <Button v-if="can.reopen" variant="outline" @click="mode = 'reopen'">{{ t('complaints.reopen') }}</Button>
-                    <Button v-if="can.cancel" variant="destructive" @click="mode = 'cancel'">{{ t('complaints.cancel') }}</Button>
+                    <Button v-if="can.start && canPermission('rental.complaints.start')" @click="start">{{ t('complaints.start') }}</Button>
+                    <Button v-if="can.resolve && canPermission('rental.complaints.resolve')" @click="mode = 'resolve'">{{ t('complaints.resolve') }}</Button>
+                    <Button v-if="can.assign && canPermission('rental.complaints.assign')" variant="outline" @click="mode = 'assign'">{{ c.assignee ? t('complaints.reassign') : t('complaints.assign') }}</Button>
+                    <Button v-if="can.close && canPermission('rental.complaints.close')" @click="closeTicket">{{ t('complaints.close') }}</Button>
+                    <Button v-if="can.reopen && canPermission('rental.complaints.reopen')" variant="outline" @click="mode = 'reopen'">{{ t('complaints.reopen') }}</Button>
+                    <Button v-if="can.cancel && canPermission('rental.complaints.cancel')" variant="destructive" @click="mode = 'cancel'">{{ t('complaints.cancel') }}</Button>
                 </div>
             </div>
 
@@ -206,7 +208,7 @@ const comment = () => commentForm.post(route('rental.complaints.comment', c.valu
                             <div v-if="e.note" class="text-muted-foreground">{{ e.note }}</div>
                         </div>
                     </div>
-                    <form v-if="can.comment" class="flex flex-wrap items-end gap-2 pt-2" @submit.prevent="comment">
+                    <form v-if="can.comment && canPermission('rental.complaints.comment')" class="flex flex-wrap items-end gap-2 pt-2" @submit.prevent="comment">
                         <FormField :label="t('complaints.add_comment')" for="comment" :error="commentForm.errors.note" class="min-w-64 flex-1"><Input id="comment" v-model="commentForm.note" /></FormField>
                         <Button type="submit" variant="outline" :disabled="commentForm.processing || !commentForm.note">{{ t('common.add') }}</Button>
                     </form>

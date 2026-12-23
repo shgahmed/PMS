@@ -10,13 +10,12 @@ defineProps<{
 }>();
 
 const { t } = useI18n();
-const { can } = usePermission();
+const { can, canInventory } = usePermission();
 
-const manage = computed(() => can('core.inventory.manage'));
-const canRequisition = computed(() => can('core.purchasing.manage'));
-const canReceive = computed(() => can('core.inventory.receive') || manage.value);
-const canIssue = computed(() => can('core.inventory.issue') || manage.value);
-const canCount = computed(() => can('core.inventory.count') || manage.value);
+const canRequisition = computed(() => can('core.purchasing.add'));
+const canReceive = computed(() => canInventory('core.inventory.receive'));
+const canIssue = computed(() => canInventory('core.inventory.issue'));
+const canCount = computed(() => canInventory('core.inventory.count'));
 
 const actions = computed(() =>
     [

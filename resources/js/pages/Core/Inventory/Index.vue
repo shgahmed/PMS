@@ -9,7 +9,10 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { usePermission } from '@/composables/usePermission';
 import { computed, reactive, watch } from 'vue';
+
+const { can } = usePermission();
 import { useI18n } from 'vue-i18n';
 
 interface StockRow {
@@ -216,7 +219,7 @@ const badge: Record<string, string> = {
                                 <td class="px-4 py-2 text-right">{{ money(r.avg_cost) }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(r.value) }}</td>
                                 <td class="px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="ghost"><Link :href="route('core.inventory.items.card', { item: r.item_id, store_id: filters.store_id || undefined })">{{ t('inventory.card') }}</Link></Button>
+                                    <Button v-if="can('core.inventory.card')" as-child size="sm" variant="ghost"><Link :href="route('core.inventory.items.card', { item: r.item_id, store_id: filters.store_id || undefined })">{{ t('inventory.card') }}</Link></Button>
                                 </td>
                             </tr>
                             <tr v-if="rows.data.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

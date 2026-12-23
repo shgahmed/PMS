@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import { usePermission } from '@/composables/usePermission';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
@@ -21,6 +22,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('docs.title'), href: '/documents' },
@@ -52,7 +54,7 @@ const groups = computed(() =>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button v-if="canVault" as-child variant="outline"><Link :href="route('core.vault.index')">{{ t('docs.open_vault') }}</Link></Button>
-                    <Button v-if="canManage" as-child><Link :href="route('core.vault.create')">{{ t('vault.add') }}</Link></Button>
+                    <Button v-if="can('core.vault.add')" as-child><Link :href="route('core.vault.create')">{{ t('vault.add') }}</Link></Button>
                 </div>
             </div>
 

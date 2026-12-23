@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,11 @@ class Property extends Model
             'lng' => 'float',
             'total_investment_cost' => 'decimal:2',
         ];
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(PropertyDocument::class)->orderBy('id');
     }
 
     public static function seesAll(User $user): bool

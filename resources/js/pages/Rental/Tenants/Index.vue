@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import FormSelect from '@/components/FormSelect.vue';
+import { usePermission } from '@/composables/usePermission';
+import ImportExportButtons from '@/components/ImportExportButtons.vue';
 import Pagination from '@/components/Pagination.vue';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
@@ -32,9 +34,12 @@ const props = defineProps<{
     categories: string[];
     types: string[];
     canManage: boolean;
+    canImport?: boolean;
+    canExport?: boolean;
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('nav.rental.tenants'), href: '/rental/tenants' },
@@ -63,9 +68,9 @@ const remove = (id: number) => {
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.tenants') }} <span class="text-sm text-muted-foreground">({{ tenants.total }})</span></h1>
-                <div v-if="canManage" class="flex gap-2">
-                    <Button as-child variant="outline"><Link :href="route('rental.import.show', 'tenants')">{{ t('import.button') }}</Link></Button>
-                    <Button as-child><Link :href="route('rental.tenants.create')">{{ t('tenants.add') }}</Link></Button>
+                <div class="flex flex-wrap gap-2">
+                    <ImportExportButtons type="tenants" :can-import="canImport" :can-export="canExport" />
+                    <Button v-if="can('rental.tenants.add')" as-child><Link :href="route('rental.tenants.create')">{{ t('tenants.add') }}</Link></Button>
                 </div>
             </div>
 
@@ -100,7 +105,7 @@ const remove = (id: number) => {
                                 <th class="px-4 py-2">{{ t('category.label') }}</th>
                                 <th class="px-4 py-2">{{ t('tenants.type') }}</th>
                                 <th class="px-4 py-2">{{ t('tenants.police') }}</th>
-                                <th v-if="canManage" class="px-4 py-2"></th>
+                                <th class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -118,15 +123,20 @@ const remove = (id: number) => {
                                 </td>
                                 <td class="px-4 py-2">{{ t(`enums.tenant_type.${r.type}`) }}</td>
                                 <td class="px-4 py-2">{{ t(`enums.police.${r.police_verification_status}`) }}</td>
-                                <td v-if="canManage" class="flex justify-end gap-1 px-4 py-2">
-                                    <WhatsAppButton :href="r.wa" compact />
-                                    <Button as-child size="sm" variant="outline">
+                                <td class="px-4 py-2">
+                                  <div class="flex justify-end gap-1">
+                                    <Button v-if="can('rental.tenants.documents')" as-child size="sm" variant="outline">
+                                        <Link :href="route('rental.tenants.show', r.id) + '#documents'">{{ t('props.documents') }}</Link>
+                                    </Button>
+                                    <WhatsAppButton v-if="can('rental.tenants.whatsapp')" :href="r.wa" compact />
+                                    <Button v-if="can('rental.tenants.kyc_documents')" as-child size="sm" variant="outline">
                                         <Link :href="route('rental.tenants.documents.index', r.id)">{{ t('docs.button') }}<span v-if="r.pending_docs" class="ml-1 rounded-full bg-amber-500 px-1.5 text-xs text-white">{{ r.pending_docs }}</span></Link>
                                     </Button>
-                                    <Button as-child size="sm" variant="outline">
+                                    <Button v-if="can('rental.tenants.edit')" as-child size="sm" variant="outline">
                                         <Link :href="route('rental.tenants.edit', r.id)">{{ t('common.edit') }}</Link>
                                     </Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('rental.tenants.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                  </div>
                                 </td>
                             </tr>
                             <tr v-if="tenants.data.length === 0">

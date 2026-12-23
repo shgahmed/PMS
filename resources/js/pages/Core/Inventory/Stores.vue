@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import InventoryMasterButtons from '@/components/inventory/InventoryMasterButtons.vue';
@@ -96,7 +98,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                         <FormField :label="t('common.notes')" for="st_notes" :error="form.errors.notes" class="md:col-span-2"><Input id="st_notes" v-model="form.notes" /></FormField>
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="form.is_active" /> {{ t('common.active') }}</label>
                         <div class="flex gap-2 md:col-span-3">
-                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                            <Button v-if="editingId ? can('core.inventory.edit_store') : can('core.inventory.add_store')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                             <Button v-if="editingId" type="button" variant="ghost" @click="reset">{{ t('common.cancel') }}</Button>
                         </div>
                     </form>
@@ -125,7 +127,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                                 <td class="px-4 py-2 text-right">{{ money(r.value) }}</td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
                                     <Button as-child size="sm" variant="ghost"><Link :href="route('core.inventory.index', { store_id: r.id })">{{ t('inventory.stock') }}</Link></Button>
-                                    <Button size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('core.inventory.edit_store')" size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="stores.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

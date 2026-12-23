@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,7 +54,7 @@ const planUrl = computed(() => route('core.budget.edit', { building_id: f.buildi
                     <h1 class="text-2xl font-semibold">{{ t('budget.title') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('budget.subtitle') }}</p>
                 </div>
-                <Button v-if="canManage" as-child><Link :href="planUrl">{{ t('budget.plan') }}</Link></Button>
+                <Button v-if="can('core.budget.plan')" as-child><Link :href="planUrl">{{ t('budget.plan') }}</Link></Button>
             </div>
 
             <div class="flex flex-wrap gap-2">

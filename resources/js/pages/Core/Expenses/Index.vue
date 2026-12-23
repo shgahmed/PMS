@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -81,7 +83,7 @@ const badge: Record<string, string> = {
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.expenses') }} <span class="text-sm text-muted-foreground">({{ expenses.total }})</span></h1>
                 <div class="flex gap-2">
-                    <Button v-if="canApprove" as-child variant="outline"><Link :href="route('core.expenses.categories.index')">{{ t('expenses.categories') }}</Link></Button>
+                    <Button v-if="canApprove && can('core.expenses.categories')" as-child variant="outline"><Link :href="route('core.expenses.categories.index')">{{ t('expenses.categories') }}</Link></Button>
                     <Button v-if="canCreate" as-child><Link :href="route('core.expenses.create')">{{ t('expenses.add') }}</Link></Button>
                 </div>
             </div>

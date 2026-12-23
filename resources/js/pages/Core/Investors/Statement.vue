@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,8 +52,8 @@ const send = () => props.investor && router.post(route('core.investors.mail', pr
                 <div class="flex flex-wrap gap-2 print:hidden">
                     <FormSelect v-model="f.year" @update:model-value="go"><option v-for="y in years" :key="y" :value="y">{{ y }}</option></FormSelect>
                     <FormSelect v-model="f.month" :placeholder="t('budget.whole_year')" @update:model-value="go"><option v-for="m in 12" :key="m" :value="m">{{ monthName(m) }}</option></FormSelect>
-                    <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
-                    <Button v-if="!portal && investor && filters.month" variant="outline" :disabled="!investor.email" @click="send">{{ t('investors.send_mail') }}</Button>
+                    <Button v-if="portal || can('core.investors.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
+                    <Button v-if="!portal && investor && filters.month && can('core.investors.send_mail')" variant="outline" :disabled="!investor.email" @click="send">{{ t('investors.send_mail') }}</Button>
                     <Button v-if="!portal" as-child variant="outline"><Link :href="route('core.investors.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>

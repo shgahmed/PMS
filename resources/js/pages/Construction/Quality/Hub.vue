@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -160,12 +162,12 @@ const fixSnag = (s: any, file: File | null, status: string) => {
             </div>
 
             <template v-if="tab === 'inspections'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.quality.add_inspection')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-4">
                         <FormField :label="t('qc.type')" for="it"><FormSelect id="it" v-model="inspForm.type"><option v-for="x in types" :key="x" :value="x">{{ t(`qc.insp_types.${x}`) }}</option></FormSelect></FormField>
                         <FormField :label="t('qc.floor')" for="if"><Input id="if" v-model="inspForm.floor_label" /></FormField>
                         <FormField :label="t('qc.date')" for="id"><Input id="id" type="date" :max="today" v-model="inspForm.date" /></FormField>
-                        <div class="flex items-end"><Button :disabled="inspForm.processing" @click="saveInsp">{{ t('qc.new_inspection') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.quality.add_inspection')" :disabled="inspForm.processing" @click="saveInsp">{{ t('qc.new_inspection') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -177,10 +179,10 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                                     <div class="text-xs text-muted-foreground">{{ insp.date }} · {{ insp.inspector }} · {{ t(`qc.results.${insp.result}`) }}</div>
                                 </div>
                                 <div class="flex flex-wrap gap-1">
-                                    <Button v-if="canApprove && insp.needs_approval" size="sm" @click="approveInsp(insp.id)">{{ t('qc.sign_off') }}</Button>
-                                    <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="outline" @click="openComplete(insp)">{{ t('qc.record') }}</Button>
-                                    <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="outline" @click="openEdit(insp)">{{ t('common.edit') }}</Button>
-                                    <Button v-if="canManage && ['pending','rework'].includes(insp.result)" size="sm" variant="ghost" @click="cancelInsp(insp.id)">{{ t('qc.cancel_inspection') }}</Button>
+                                    <Button v-if="project.open && insp.needs_approval && can('construction.quality.approve_inspection')" size="sm" @click="approveInsp(insp.id)">{{ t('qc.sign_off') }}</Button>
+                                    <Button v-if="project.open && ['pending','rework'].includes(insp.result) && can('construction.quality.record_inspection')" size="sm" variant="outline" @click="openComplete(insp)">{{ t('qc.record') }}</Button>
+                                    <Button v-if="project.open && ['pending','rework'].includes(insp.result) && can('construction.quality.edit_inspection')" size="sm" variant="outline" @click="openEdit(insp)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="project.open && ['pending','rework'].includes(insp.result) && can('construction.quality.cancel_inspection')" size="sm" variant="ghost" @click="cancelInsp(insp.id)">{{ t('qc.cancel_inspection') }}</Button>
                                 </div>
                             </div>
                             <div v-if="editInspId === insp.id" class="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-4">
@@ -217,7 +219,7 @@ const fixSnag = (s: any, file: File | null, status: string) => {
             </template>
 
             <template v-else-if="tab === 'tests'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.quality.add_test')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('qc.test_type')" for="tt"><FormSelect id="tt" v-model="testForm.test_type"><option v-for="x in testTypes" :key="x" :value="x">{{ t(`qc.test_types.${x}`) }}</option></FormSelect></FormField>
                         <FormField :label="t('qc.sample')" for="ts"><Input id="ts" v-model="testForm.sample_ref" /></FormField>
@@ -229,7 +231,7 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                             </div>
                         </FormField>
                         <FormField :label="t('qc.standard')" for="tst"><Input id="tst" type="number" step="0.001" v-model="testForm.standard_value" /></FormField>
-                        <div class="flex items-end"><Button :disabled="testForm.processing" @click="saveTest">{{ t('qc.schedule_test') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.quality.add_test')" :disabled="testForm.processing" @click="saveTest">{{ t('qc.schedule_test') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -251,11 +253,11 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                                         <div v-if="row.result_value != null" class="text-xs text-muted-foreground">{{ row.result_value }} / {{ row.standard_value }}</div>
                                     </td>
                                     <td class="px-4 py-2">
-                                        <div v-if="canManage && row.pass_flag === null" class="flex max-w-xs flex-col gap-1">
+                                        <div v-if="project.open && row.pass_flag === null && can('construction.quality.test_result')" class="flex max-w-xs flex-col gap-1">
                                             <Input type="number" step="0.001" :placeholder="t('qc.result_value')" :model-value="ensureResult(row).result_value" @update:model-value="(v) => ensureResult(row).result_value = String(v)" />
                                             <Input type="number" step="0.001" :placeholder="t('qc.standard')" :model-value="ensureResult(row).standard_value" @update:model-value="(v) => ensureResult(row).standard_value = String(v)" />
                                             <Input type="file" accept="image/*,.pdf" @change="(e: any) => ensureResult(row).report = e.target.files?.[0] ?? null" />
-                                            <Button size="sm" :disabled="resultBusy === row.id" @click="saveResult(row)">{{ t('qc.save_result') }}</Button>
+                                            <Button v-if="can('construction.quality.test_result')" size="sm" :disabled="resultBusy === row.id" @click="saveResult(row)">{{ t('qc.save_result') }}</Button>
                                         </div>
                                     </td>
                                 </tr>
@@ -267,12 +269,12 @@ const fixSnag = (s: any, file: File | null, status: string) => {
             </template>
 
             <template v-else-if="tab === 'ncr'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.quality.add_ncr')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
                         <FormField :label="t('qc.description')" for="nd" class="sm:col-span-2"><textarea id="nd" v-model="ncrForm.description" rows="2" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" /></FormField>
                         <FormField :label="t('qc.severity')" for="ns"><FormSelect id="ns" v-model="ncrForm.severity"><option v-for="x in severities" :key="x" :value="x">{{ t(`qc.severities.${x}`) }}</option></FormSelect></FormField>
                         <FormField :label="t('qc.due')" for="nu"><Input id="nu" type="date" v-model="ncrForm.due_date" /></FormField>
-                        <div><Button :disabled="ncrForm.processing" @click="saveNcr">{{ t('qc.new_ncr') }}</Button></div>
+                        <div><Button v-if="can('construction.quality.add_ncr')" :disabled="ncrForm.processing" @click="saveNcr">{{ t('qc.new_ncr') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -289,8 +291,8 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                                     <td class="px-4 py-2">{{ t(`qc.severities.${n.severity}`) }}</td>
                                     <td class="px-4 py-2">{{ t(`qc.ncr_status.${n.status}`) }}</td>
                                     <td class="px-4 py-2 text-right">
-                                        <Button v-if="canManage && n.status === 'open'" size="sm" variant="outline" @click="patchNcr(n, 'in_progress')">{{ t('qc.start') }}</Button>
-                                        <Button v-if="canManage && n.status !== 'closed'" size="sm" class="ml-1" @click="patchNcr(n, 'closed')">{{ t('qc.close') }}</Button>
+<Button v-if="project.open && n.status === 'open' && can('construction.quality.update_ncr')" size="sm" variant="outline" @click="patchNcr(n, 'in_progress')">{{ t('qc.start') }}</Button>
+                            <Button v-if="project.open && n.status !== 'closed' && can('construction.quality.update_ncr')" size="sm" class="ml-1" @click="patchNcr(n, 'closed')">{{ t('qc.close') }}</Button>
                                     </td>
                                 </tr>
                                 <tr v-if="!ncrs?.length"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
@@ -301,7 +303,7 @@ const fixSnag = (s: any, file: File | null, status: string) => {
             </template>
 
             <template v-else-if="tab === 'safety'">
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.quality.add_incident')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-2">
                         <FormField :label="t('qc.date')" for="sd"><Input id="sd" type="date" :max="today" v-model="incidentForm.date" /></FormField>
                         <FormField :label="t('qc.type')" for="sty"><FormSelect id="sty" v-model="incidentForm.type"><option v-for="x in incidentTypes" :key="x" :value="x">{{ t(`qc.incident_types.${x}`) }}</option></FormSelect></FormField>
@@ -309,7 +311,7 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                         <FormField :label="t('qc.cost')" for="sc"><Input id="sc" type="number" min="0" v-model="incidentForm.cost" /></FormField>
                         <FormField :label="t('qc.description')" for="sde" class="sm:col-span-2"><textarea id="sde" v-model="incidentForm.description" rows="2" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" /></FormField>
                         <FormField :label="t('qc.action')" for="sa" class="sm:col-span-2"><Input id="sa" v-model="incidentForm.action_taken" /></FormField>
-                        <div><Button :disabled="incidentForm.processing" @click="saveIncident">{{ t('qc.log_incident') }}</Button></div>
+                        <div><Button v-if="can('construction.quality.add_incident')" :disabled="incidentForm.processing" @click="saveIncident">{{ t('qc.log_incident') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -339,14 +341,14 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                     <Card><CardContent class="pt-6"><div class="text-xs text-muted-foreground">{{ t('qc.closed_snags') }}</div><div class="text-2xl font-semibold">{{ snagReport.closed }}</div></CardContent></Card>
                     <Card><CardContent class="pt-6"><div class="text-xs text-muted-foreground">{{ t('qc.snag_percent') }}</div><div class="text-2xl font-semibold">{{ snagReport.percent }}%</div></CardContent></Card>
                 </div>
-                <Card v-if="canManage">
+                <Card v-if="project.open && can('construction.quality.add_snag')">
                     <CardContent class="grid gap-3 pt-6 sm:grid-cols-3">
                         <FormField :label="t('qc.unit')" for="su"><Input id="su" v-model="snagForm.unit_label" placeholder="5B" /></FormField>
                         <FormField :label="t('qc.area')" for="sar"><Input id="sar" v-model="snagForm.area" /></FormField>
                         <FormField :label="t('qc.vendor')" for="sv"><FormSelect id="sv" v-model="snagForm.assigned_vendor_id"><option value="">—</option><option v-for="v in vendors" :key="v.id" :value="v.id">{{ v.name }}</option></FormSelect></FormField>
                         <FormField :label="t('qc.description')" for="sdes" class="sm:col-span-2"><Input id="sdes" v-model="snagForm.description" /></FormField>
                         <FormField :label="t('qc.photo_before')" for="spb"><Input id="spb" type="file" accept="image/*" @change="(e: any) => snagForm.photo_before = e.target.files?.[0] ?? null" /></FormField>
-                        <div class="flex items-end"><Button :disabled="snagForm.processing" @click="saveSnag">{{ t('qc.new_snag') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('construction.quality.add_snag')" :disabled="snagForm.processing" @click="saveSnag">{{ t('qc.new_snag') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -362,9 +364,9 @@ const fixSnag = (s: any, file: File | null, status: string) => {
                                     <td class="px-4 py-2">{{ s.description }}<div class="text-xs text-muted-foreground">{{ s.vendor }}</div></td>
                                     <td class="px-4 py-2">{{ t(`qc.snag_status.${s.status}`) }}</td>
                                     <td class="px-4 py-2 text-right">
-                                        <Input v-if="canManage && s.status === 'open'" type="file" accept="image/*" class="mb-1 max-w-48" @change="(e: any) => fixSnag(s, e.target.files?.[0] ?? null, 'fixed')" />
-                                        <Button v-if="canManage && s.status === 'fixed'" size="sm" variant="outline" @click="fixSnag(s, null, 'verified')">{{ t('qc.verify') }}</Button>
-                                        <Button v-if="canManage && s.status === 'verified'" size="sm" class="ml-1" @click="fixSnag(s, null, 'closed')">{{ t('qc.close') }}</Button>
+                                        <Input v-if="project.open && s.status === 'open' && can('construction.quality.update_snag')" type="file" accept="image/*" class="mb-1 max-w-48" @change="(e: any) => fixSnag(s, e.target.files?.[0] ?? null, 'fixed')" />
+<Button v-if="project.open && s.status === 'fixed' && can('construction.quality.update_snag')" size="sm" variant="outline" @click="fixSnag(s, null, 'verified')">{{ t('qc.verify') }}</Button>
+                            <Button v-if="project.open && s.status === 'verified' && can('construction.quality.update_snag')" size="sm" class="ml-1" @click="fixSnag(s, null, 'closed')">{{ t('qc.close') }}</Button>
                                     </td>
                                 </tr>
                                 <tr v-if="!snags?.length"><td colspan="4" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

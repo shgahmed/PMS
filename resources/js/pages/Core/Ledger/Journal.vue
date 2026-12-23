@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -70,7 +72,7 @@ const tone: Record<string, string> = {
         <div class="flex flex-col gap-4 p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('nav.core.ledger') }}</h1>
-                <Button v-if="can.manage" as-child><Link :href="route('core.ledger.create')">{{ t('ledger.new_entry') }}</Link></Button>
+                <Button v-if="canPermission('core.ledger.new_entry')" as-child><Link :href="route('core.ledger.create')">{{ t('ledger.new_entry') }}</Link></Button>
             </div>
 
             <LedgerTabs active="journal" />

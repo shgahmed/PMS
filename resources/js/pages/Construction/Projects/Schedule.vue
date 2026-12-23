@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -58,7 +60,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: props.project.name, href: route('construction.projects.show', props.project.id) },
     { title: t('cons.schedule'), href: '#' },
 ]);
-const editable = computed(() => props.canManage && props.project.open);
+const editable = computed(() => props.project.open);
 
 // ───────── Gantt ─────────
 const DAY = 86400000;
@@ -187,7 +189,7 @@ const otherTasks = computed(() => allTasks.value.filter((k) => !(mode.value?.kin
                     <p class="text-sm text-muted-foreground">{{ project.code }} · {{ project.name }} · {{ project.progress }}%<span v-if="project.planned_progress !== null"> ({{ t('cons.planned_progress') }}: {{ project.planned_progress }}%)</span></p>
                 </div>
                 <div class="flex gap-2">
-                    <Button v-if="editable" size="sm" @click="openPhase(null)">{{ t('cons.add_phase') }}</Button>
+                    <Button v-if="editable && can('construction.schedule.add_phase')" size="sm" @click="openPhase(null)">{{ t('cons.add_phase') }}</Button>
                     <Button as-child size="sm" variant="outline"><Link :href="route('construction.projects.show', project.id)">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>
@@ -281,10 +283,10 @@ const otherTasks = computed(() => allTasks.value.filter((k) => !(mode.value?.kin
                         <CardTitle class="text-base">{{ p.name }}<span v-if="p.late" class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-normal text-red-800">{{ t('cons.late') }}</span></CardTitle>
                         <p class="text-xs text-muted-foreground">{{ p.planned_start ?? '—' }} → {{ p.planned_end ?? '—' }} · {{ t('cons.weight') }} {{ p.weight }} · {{ p.progress }}%</p>
                     </div>
-                    <div v-if="editable" class="flex gap-1">
-                        <Button size="sm" variant="outline" @click="openTask(p, null)">{{ t('cons.add_task') }}</Button>
-                        <Button size="sm" variant="outline" @click="openPhase(p)">{{ t('common.edit') }}</Button>
-                        <Button size="sm" variant="ghost" class="text-red-600" @click="removePhase(p)">{{ t('common.delete') }}</Button>
+                    <div v-if="project.open && (can('construction.schedule.add_task') || can('construction.schedule.edit') || can('construction.schedule.delete'))" class="flex gap-1">
+                        <Button v-if="can('construction.schedule.add_task')" size="sm" variant="outline" @click="openTask(p, null)">{{ t('cons.add_task') }}</Button>
+                        <Button v-if="can('construction.schedule.edit')" size="sm" variant="outline" @click="openPhase(p)">{{ t('common.edit') }}</Button>
+                        <Button v-if="can('construction.schedule.delete')" size="sm" variant="ghost" class="text-red-600" @click="removePhase(p)">{{ t('common.delete') }}</Button>
                     </div>
                 </CardHeader>
                 <CardContent class="pt-0">
@@ -301,12 +303,12 @@ const otherTasks = computed(() => allTasks.value.filter((k) => !(mode.value?.kin
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{{ k.planned_start ?? '—' }} → {{ k.planned_end ?? '—' }}</td>
                                 <td class="px-3 py-2">
-                                    <input v-if="editable" type="number" min="0" max="100" :value="k.progress" class="w-16 rounded border bg-background px-1 py-0.5 text-right text-sm" @change="setProgress(k, ($event.target as HTMLInputElement).value)" />
+                                    <input v-if="editable && can('construction.schedule.edit')" type="number" min="0" max="100" :value="k.progress" class="w-16 rounded border bg-background px-1 py-0.5 text-right text-sm" @change="setProgress(k, ($event.target as HTMLInputElement).value)" />
                                     <span v-else>{{ k.progress }}</span> %
                                 </td>
-                                <td v-if="editable" class="whitespace-nowrap py-2 pl-3 text-right">
-                                    <Button size="sm" variant="outline" @click="openTask(p, k)">{{ t('common.edit') }}</Button>
-                                    <Button size="sm" variant="ghost" class="text-red-600" @click="removeTask(k)">{{ t('common.delete') }}</Button>
+                                <td v-if="project.open" class="whitespace-nowrap py-2 pl-3 text-right">
+                                    <Button v-if="can('construction.schedule.edit')" size="sm" variant="outline" @click="openTask(p, k)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('construction.schedule.delete')" size="sm" variant="ghost" class="text-red-600" @click="removeTask(k)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                         </tbody>

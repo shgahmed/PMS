@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import LedgerTabs from '@/components/LedgerTabs.vue';
@@ -68,9 +70,9 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                         </div>
                     </div>
                     <div class="mt-3 flex flex-wrap items-end gap-2">
-                        <Button v-if="b.draft_id" as-child><Link :href="route('core.ledger.banks.reconcile', b.draft_id)">{{ t('ledger.continue_rec') }}</Link></Button>
-                        <Button v-else-if="!starting[b.id]" variant="outline" @click="open(b.id)">{{ t('ledger.start_rec') }}</Button>
-                        <Button variant="ghost" as-child><Link :href="route('core.ledger.banks.history', b.id)">{{ t('ledger.history') }}</Link></Button>
+                        <Button v-if="b.draft_id && can('core.ledger.continue_reconciliation')" as-child><Link :href="route('core.ledger.banks.reconcile', b.draft_id)">{{ t('ledger.continue_rec') }}</Link></Button>
+                        <Button v-else-if="!starting[b.id] && can('core.ledger.start_reconciliation')" variant="outline" @click="open(b.id)">{{ t('ledger.start_rec') }}</Button>
+                        <Button v-if="can('core.ledger.reconciliation_history')" variant="ghost" as-child><Link :href="route('core.ledger.banks.history', b.id)">{{ t('ledger.history') }}</Link></Button>
                     </div>
                     <form v-if="starting[b.id]" class="mt-3 grid gap-3 md:grid-cols-4" @submit.prevent="start(b.id)">
                         <FormField :label="t('ledger.statement_date')" :for="`d${b.id}`"><Input :id="`d${b.id}`" type="date" :max="today" v-model="starting[b.id].statement_date" required /></FormField>
@@ -94,7 +96,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                                 <option v-for="a in candidates" :key="a.id" :value="a.id">{{ a.code }} {{ a.name }}</option>
                             </FormSelect>
                         </FormField>
-                        <div class="flex items-end"><Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button></div>
+                        <div class="flex items-end"><Button v-if="can('core.ledger.bank_account')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button></div>
                     </form>
                 </CardContent>
             </Card>

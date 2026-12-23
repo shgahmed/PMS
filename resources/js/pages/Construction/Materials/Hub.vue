@@ -52,8 +52,8 @@ const go = (name: Tab) => {
                     <p class="text-sm text-muted-foreground">{{ project.code }} · {{ t(`cons.status.${project.status}`) }}</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="can.manage && project.open" as-child><Link :href="route('construction.projects.materials.requisitions.create', project.id)">{{ t('mat.new_req') }}</Link></Button>
-                    <Button v-if="can.manage" as-child variant="outline"><Link :href="route('construction.projects.materials.issue', project.id)">{{ t('mat.new_issue') }}</Link></Button>
+                    <Button v-if="allowed('construction.materials.add') && project.open" as-child><Link :href="route('construction.projects.materials.requisitions.create', project.id)">{{ t('mat.new_req') }}</Link></Button>
+                    <Button v-if="allowed('construction.materials.issue')" as-child variant="outline"><Link :href="route('construction.projects.materials.issue', project.id)">{{ t('mat.new_issue') }}</Link></Button>
                     <Button v-if="allowed('construction.projects.view')" as-child variant="outline"><Link :href="route('construction.projects.show', project.id)">{{ t('cons.project') }}</Link></Button>
                 </div>
             </div>
@@ -97,7 +97,7 @@ const go = (name: Tab) => {
                                 <td class="px-4 py-2 font-medium">{{ o.po_no }}</td><td class="px-4 py-2">{{ o.vendor }}</td><td class="px-4 py-2">{{ o.date }}</td><td class="px-4 py-2">{{ o.expected_on ?? '-' }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(o.total) }}</td>
                                 <td class="px-4 py-2"><span :class="tone(o.status)">{{ t(`mat.po_status.${o.status}`) }}</span></td>
-                                <td class="px-4 py-2 text-right"><Button v-if="o.receivable && can.manage" as-child size="sm"><Link :href="route('construction.projects.materials.receive', [project.id, o.id])">{{ t('mat.receive') }}</Link></Button></td>
+                                <td class="px-4 py-2 text-right"><Button v-if="o.receivable && allowed('construction.materials.receive')" as-child size="sm"><Link :href="route('construction.projects.materials.receive', [project.id, o.id])">{{ t('mat.receive') }}</Link></Button></td>
                             </tr>
                             <tr v-if="orders.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('mat.empty_orders') }}</td></tr>
                         </tbody>

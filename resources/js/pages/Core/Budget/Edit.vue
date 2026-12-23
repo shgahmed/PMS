@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -133,7 +135,7 @@ const doCopy = () => copy.post(route('core.budget.copy'));
                     <form class="flex flex-wrap items-end gap-3" @submit.prevent="doCopy">
                         <FormField :label="t('budget.copy_from')" for="from_year"><FormSelect v-model="copy.from_year"><option v-for="y in years" :key="y" :value="y">{{ y }}</option></FormSelect></FormField>
                         <FormField :label="t('budget.copy_percent')" for="percent" :error="copy.errors.percent"><Input id="percent" v-model="copy.percent" type="number" step="0.1" class="w-28" /></FormField>
-                        <Button type="submit" variant="outline" :disabled="copy.processing">{{ t('budget.copy_do') }}</Button>
+                        <Button v-if="can('core.budget.copy')" type="submit" variant="outline" :disabled="copy.processing">{{ t('budget.copy_do') }}</Button>
                     </form>
                     <p class="mt-2 text-xs text-muted-foreground">{{ t('budget.copy_hint') }}</p>
                 </CardContent>

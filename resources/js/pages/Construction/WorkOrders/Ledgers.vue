@@ -4,7 +4,10 @@ import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import { usePermission } from '@/composables/usePermission';
 import { computed } from 'vue';
+
+const { can } = usePermission();
 import { useI18n } from 'vue-i18n';
 
 defineProps<{
@@ -46,7 +49,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
                                 <td class="px-4 py-2 text-right">{{ p.orders }}</td>
                                 <td class="px-4 py-2 text-right">{{ p.contractors }}</td>
                                 <td class="px-4 py-2 text-right">
-                                    <Button as-child size="sm">
+                                    <Button v-if="can('construction.workorders.open_ledger')" as-child size="sm">
                                         <Link :href="route('construction.projects.contractors', p.id)">{{ t('wo.open_ledger') }}</Link>
                                     </Button>
                                 </td>

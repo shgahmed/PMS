@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,8 @@ interface Building {
 const props = defineProps<{
     building: Building | null;
     options: { types: string[]; ownership: string[]; lifecycle: string[] };
+    documentTypes?: { code: string; label: string }[];
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
 }>();
 
 const { t } = useI18n();
@@ -42,6 +45,7 @@ const form = useForm({
     lifecycle_status: props.building?.lifecycle_status ?? 'operational',
     notes: props.building?.notes ?? '',
     is_active: props.building?.is_active ?? true,
+    documents: [{ type: '', file: null as File | null }],
 });
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
@@ -51,8 +55,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 const submit = () => {
-    if (props.building) form.put(route('rental.buildings.update', props.building.id));
-    else form.post(route('rental.buildings.store'));
+    const options = { forceFormData: true };
+    if (props.building) form.put(route('rental.buildings.update', props.building.id), options);
+    else form.post(route('rental.buildings.store'), options);
 };
 </script>
 
@@ -104,6 +109,15 @@ const submit = () => {
                             <input type="checkbox" v-model="form.is_active" />
                             {{ t('common.active') }}
                         </label>
+
+                        <div class="md:col-span-2 border-t pt-3">
+                            <DocumentUploadFields
+                                v-model="form.documents"
+                                :types="documentTypes"
+                                :saved="documents"
+                                :errors="form.errors as Record<string, string | undefined>"
+                            />
+                        </div>
 
                         <div class="flex gap-2 md:col-span-2">
                             <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>

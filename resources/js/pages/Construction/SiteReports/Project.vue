@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -39,7 +41,7 @@ const changeMonth = () => router.get(route('construction.projects.site-reports',
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <Input type="month" v-model="month" class="w-40" @change="changeMonth" />
-                    <Button v-if="canFill" as-child><Link :href="route('construction.projects.site-reports.create', project.id)">{{ t('sr.new') }}</Link></Button>
+                    <Button v-if="canFill && can('construction.sitereport.add')" as-child><Link :href="route('construction.projects.site-reports.create', project.id)">{{ t('sr.new') }}</Link></Button>
                 </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-4">

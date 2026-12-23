@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -76,10 +78,10 @@ const statusClass = (s: string) =>
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.leases') }} <span class="text-sm text-muted-foreground">({{ leases.total }})</span></h1>
                 <div class="flex gap-2">
-                    <Button as-child variant="outline">
+                    <Button v-if="can('rental.leases.renewals')" as-child variant="outline">
                         <Link :href="route('rental.leases.renewals')">{{ t('nav.rental.renewals') }}</Link>
                     </Button>
-                    <Button v-if="canManage" as-child>
+                    <Button v-if="can('rental.leases.add')" as-child>
                         <Link :href="route('rental.leases.create')">{{ t('leases.add') }}</Link>
                     </Button>
                 </div>

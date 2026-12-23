@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -104,7 +106,7 @@ const goPay = () => router.get(route('construction.projects.labour.pay', props.p
             <template v-if="tab === 'attendance'">
                 <div class="flex flex-wrap items-end gap-2">
                     <FormField :label="t('lab.attendance')" for="d"><Input id="d" type="date" :max="today" v-model="date" /></FormField>
-                    <Button v-if="canManage && project.open" :disabled="mark.processing" @click="saveAttendance">{{ t('lab.mark') }}</Button>
+                    <Button v-if="can('construction.labour.attendance') && project.open" :disabled="mark.processing" @click="saveAttendance">{{ t('lab.mark') }}</Button>
                 </div>
                 <Card>
                     <CardContent class="overflow-x-auto p-0">
@@ -119,12 +121,12 @@ const goPay = () => router.get(route('construction.projects.labour.pay', props.p
                                     <td class="px-4 py-2">{{ t(`lab.skills.${w.skill}`) }}</td>
                                     <td class="px-4 py-2">{{ w.team }}</td>
                                     <td class="px-4 py-2">
-                                        <FormSelect v-if="canManage" v-model="rows[w.id].status" :placeholder="t('lab.clear')">
+                                        <FormSelect v-if="project.open && can('construction.labour.attendance')" v-model="rows[w.id].status" :placeholder="t('lab.clear')">
                                             <option v-for="s in ['present', 'half', 'absent', 'holiday']" :key="s" :value="s">{{ t(`lab.status.${s}`) }}</option>
                                         </FormSelect>
                                         <span v-else>{{ w.attendance ? t(`lab.status.${w.attendance.status}`) : '-' }}</span>
                                     </td>
-                                    <td class="px-4 py-2"><Input v-if="canManage" type="number" min="0" max="12" step="0.5" v-model="rows[w.id].overtime_hours" /><span v-else>{{ w.attendance?.overtime_hours || '' }}</span></td>
+                                    <td class="px-4 py-2"><Input v-if="project.open && can('construction.labour.attendance')" type="number" min="0" max="12" step="0.5" v-model="rows[w.id].overtime_hours" /><span v-else>{{ w.attendance?.overtime_hours || '' }}</span></td>
                                 </tr>
                                 <tr v-if="workers.filter((x) => x.is_active).length === 0"><td colspan="5" class="px-4 py-8 text-center text-muted-foreground">{{ t('lab.empty') }}</td></tr>
                             </tbody>
@@ -134,7 +136,7 @@ const goPay = () => router.get(route('construction.projects.labour.pay', props.p
             </template>
 
             <template v-if="tab === 'register'">
-                <div class="flex justify-end"><Button v-if="canManage && project.open" @click="openAdd">{{ t('lab.add_worker') }}</Button></div>
+                <div class="flex justify-end"><Button v-if="can('construction.labour.add') && project.open" @click="openAdd">{{ t('lab.add_worker') }}</Button></div>
                 <Card v-if="adding">
                     <CardContent class="grid gap-4 pt-6 md:grid-cols-3">
                         <FormField :label="t('lab.name')" for="n" :error="worker.errors.name"><Input id="n" v-model="worker.name" maxlength="120" /></FormField>
@@ -165,7 +167,7 @@ const goPay = () => router.get(route('construction.projects.labour.pay', props.p
                                     <td class="px-4 py-2">{{ t(`lab.skills.${w.skill}`) }}</td><td class="px-4 py-2">{{ w.team }}</td>
                                     <td class="px-4 py-2 text-right">{{ money(w.daily_rate) }}</td>
                                     <td class="px-4 py-2">{{ w.is_active ? t('common.active') : t('common.inactive') }}</td>
-                                    <td class="px-4 py-2 text-right"><Button v-if="canManage" size="sm" variant="outline" @click="openEdit(w)">{{ t('common.edit') }}</Button></td>
+                                    <td class="px-4 py-2 text-right"><Button v-if="can('construction.labour.edit')" size="sm" variant="outline" @click="openEdit(w)">{{ t('common.edit') }}</Button></td>
                                 </tr>
                                 <tr v-if="workers.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('lab.empty') }}</td></tr>
                             </tbody>
@@ -175,11 +177,11 @@ const goPay = () => router.get(route('construction.projects.labour.pay', props.p
             </template>
 
             <template v-if="tab === 'payments'">
-                <Card v-if="canManage && project.open">
+                <Card v-if="can('construction.labour.payment_sheet') && project.open">
                     <CardContent class="flex flex-wrap items-end gap-2 pt-6">
                         <FormField :label="t('lab.from')" for="pf"><Input id="pf" type="date" v-model="payFrom" /></FormField>
                         <FormField :label="t('lab.to')" for="pt"><Input id="pt" type="date" v-model="payTo" /></FormField>
-                        <Button :disabled="!payFrom || !payTo" @click="goPay">{{ t('lab.preview') }}</Button>
+                        <Button v-if="can('construction.labour.payment_sheet')" :disabled="!payFrom || !payTo" @click="goPay">{{ t('lab.preview') }}</Button>
                     </CardContent>
                 </Card>
                 <Card>

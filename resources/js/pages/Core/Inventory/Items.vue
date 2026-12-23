@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import InventoryMasterButtons from '@/components/inventory/InventoryMasterButtons.vue';
@@ -101,7 +103,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                         <FormField :label="t('common.notes')" for="i_notes" :error="form.errors.notes"><Input id="i_notes" v-model="form.notes" /></FormField>
                         <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="form.is_active" /> {{ t('common.active') }}</label>
                         <div class="flex gap-2 md:col-span-4">
-                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
+                            <Button v-if="editingId ? can('core.inventory.edit') : can('core.inventory.add_item')" type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                             <Button v-if="editingId" type="button" variant="ghost" @click="reset">{{ t('common.cancel') }}</Button>
                         </div>
                     </form>
@@ -139,9 +141,9 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                                 <td class="px-4 py-2 text-right">{{ r.min_stock ? num(r.min_stock) : '' }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(r.unit_cost) }}</td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="ghost"><Link :href="route('core.inventory.items.card', r.id)">{{ t('inventory.card') }}</Link></Button>
-                                    <Button size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
-                                    <Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
+                                    <Button v-if="can('core.inventory.card')" as-child size="sm" variant="ghost"><Link :href="route('core.inventory.items.card', r.id)">{{ t('inventory.card') }}</Link></Button>
+                                    <Button v-if="can('core.inventory.edit')" size="sm" variant="ghost" @click="edit(r)">{{ t('common.edit') }}</Button>
+                                    <Button v-if="can('core.inventory.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="items.data.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

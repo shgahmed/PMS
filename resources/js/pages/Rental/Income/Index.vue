@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -67,7 +69,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
             <h1 class="text-2xl font-semibold">{{ t('nav.rental.income') }}</h1>
             <p class="text-sm text-muted-foreground">{{ t('income.hint') }}</p>
 
-            <Card v-if="canManage">
+            <Card v-if="can('rental.income.add')">
                 <CardHeader><CardTitle>{{ t('income.add') }}</CardTitle></CardHeader>
                 <CardContent>
                     <form class="grid items-end gap-3 md:grid-cols-6" @submit.prevent="add">
@@ -84,7 +86,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                         <FormField :label="t('leases.amount')" for="i_amount" :error="form.errors.amount"><Input id="i_amount" type="number" step="0.01" min="0" v-model="form.amount" required /></FormField>
                         <FormField :label="t('leases.date')" for="i_date" :error="form.errors.date"><Input id="i_date" type="date" :max="today" v-model="form.date" required /></FormField>
                         <FormField :label="t('common.notes')" for="i_note" :error="form.errors.note"><Input id="i_note" v-model="form.note" /></FormField>
-                        <Button type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
+                        <Button v-if="can('rental.income.add')" type="submit" :disabled="form.processing">{{ t('common.add') }}</Button>
                     </form>
                 </CardContent>
             </Card>
@@ -111,7 +113,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                                 <th class="px-4 py-2">{{ t('income.source') }}</th>
                                 <th class="px-4 py-2">{{ t('common.notes') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('leases.amount') }}</th>
-                                <th v-if="canManage" class="px-4 py-2"></th>
+                                <th v-if="can('rental.income.delete')" class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -121,7 +123,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                                 <td class="px-4 py-2">{{ sourceLabel(r.source) }}</td>
                                 <td class="px-4 py-2">{{ r.note }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(r.amount) }}</td>
-                                <td v-if="canManage" class="px-4 py-2 text-right"><Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button></td>
+                                <td v-if="can('rental.income.delete')" class="px-4 py-2 text-right"><Button size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button></td>
                             </tr>
                             <tr v-if="incomes.data.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>
                         </tbody>

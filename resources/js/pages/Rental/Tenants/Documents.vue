@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FormField from '@/components/FormField.vue';
+import { usePermission } from '@/composables/usePermission';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +11,8 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { FileText } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+const { can } = usePermission();
 
 interface Doc {
     id: number;
@@ -69,7 +72,7 @@ const tone = (s: string) => ({ verified: 'bg-green-100 text-green-800', rejected
                 <Button as-child variant="outline"><Link :href="route('rental.tenants.index')">{{ t('common.back') }}</Link></Button>
             </div>
 
-            <Card v-if="canManage">
+            <Card v-if="can('rental.tenants.kyc_upload')">
                 <CardHeader class="pb-2"><CardTitle class="text-base">{{ t('docs.upload') }}</CardTitle></CardHeader>
                 <CardContent>
                     <form class="grid gap-3 md:grid-cols-3" @submit.prevent="submit">
@@ -91,12 +94,13 @@ const tone = (s: string) => ({ verified: 'bg-green-100 text-green-800', rejected
                 <CardContent class="p-0">
                     <div v-for="d in documents" :key="d.id" class="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 last:border-0">
                         <div class="flex min-w-0 items-center gap-3">
-                            <a v-if="d.is_image" :href="route('rental.tenants.documents.file', [tenant.id, d.id])" target="_blank" rel="noopener">
+                            <a v-if="d.is_image && can('rental.tenants.kyc_download')" :href="route('rental.tenants.documents.file', [tenant.id, d.id])" target="_blank" rel="noopener">
                                 <img :src="route('rental.tenants.documents.file', [tenant.id, d.id])" alt="" class="size-12 rounded border object-cover" loading="lazy" />
                             </a>
                             <FileText v-else class="size-8 shrink-0 text-muted-foreground" />
                             <div class="min-w-0">
-                                <a :href="route('rental.tenants.documents.file', [tenant.id, d.id])" target="_blank" rel="noopener" class="block truncate font-medium hover:underline">{{ d.title || t(`enums.doc_type.${d.type}`) }}</a>
+                                <a v-if="can('rental.tenants.kyc_download')" :href="route('rental.tenants.documents.file', [tenant.id, d.id])" target="_blank" rel="noopener" class="block truncate font-medium hover:underline">{{ d.title || t(`enums.doc_type.${d.type}`) }}</a>
+                                <span v-else class="block truncate font-medium">{{ d.title || t(`enums.doc_type.${d.type}`) }}</span>
                                 <div class="truncate text-xs text-muted-foreground">
                                     {{ t(`enums.doc_type.${d.type}`) }} · {{ d.original_name }} · {{ kb(d.size) }} · {{ d.at }} ·
                                     {{ d.source === 'tenant' ? t('docs.by_tenant') : t('docs.by_staff', { name: d.by ?? '—' }) }}
@@ -106,11 +110,9 @@ const tone = (s: string) => ({ verified: 'bg-green-100 text-green-800', rejected
                         </div>
                         <div class="flex items-center gap-2">
                             <span class="rounded px-2 py-0.5 text-xs" :class="tone(d.status)">{{ t(`enums.doc_status.${d.status}`) }}</span>
-                            <template v-if="canManage">
-                                <Button v-if="d.status !== 'verified'" size="sm" variant="outline" @click="verify(d)">{{ t('docs.accept') }}</Button>
-                                <Button v-if="d.status === 'pending'" size="sm" variant="outline" @click="reject(d)">{{ t('docs.refuse') }}</Button>
-                                <Button size="sm" variant="ghost" @click="remove(d)">{{ t('common.delete') }}</Button>
-                            </template>
+                            <Button v-if="can('rental.tenants.kyc_review') && d.status !== 'verified'" size="sm" variant="outline" @click="verify(d)">{{ t('docs.accept') }}</Button>
+                            <Button v-if="can('rental.tenants.kyc_review') && d.status === 'pending'" size="sm" variant="outline" @click="reject(d)">{{ t('docs.refuse') }}</Button>
+                            <Button v-if="can('rental.tenants.kyc_delete')" size="sm" variant="ghost" @click="remove(d)">{{ t('common.delete') }}</Button>
                         </div>
                     </div>
                     <p v-if="documents.length === 0" class="px-4 py-8 text-center text-muted-foreground">{{ t('docs.none') }}</p>

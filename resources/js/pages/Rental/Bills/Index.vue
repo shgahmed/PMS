@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -79,8 +81,8 @@ const issueAll = () => {
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.bills') }} <span class="text-sm text-muted-foreground">({{ bills.total }})</span></h1>
                 <div class="flex gap-2">
-                    <Button v-if="canIssueAll" variant="secondary" @click="issueAll">{{ t('bills.issue_all') }} ({{ totals.drafts }})</Button>
-                    <Button v-if="canGenerate" as-child>
+                    <Button v-if="canIssueAll && can('rental.bills.issue_all')" variant="secondary" @click="issueAll">{{ t('bills.issue_all') }} ({{ totals.drafts }})</Button>
+                    <Button v-if="canGenerate && can('rental.bills.generate_drafts')" as-child>
                         <Link :href="route('rental.bills.create')">{{ t('bills.generate') }}</Link>
                     </Button>
                 </div>

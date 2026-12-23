@@ -36,6 +36,7 @@ const props = defineProps<{
     filters: { kind: string; q: string };
     canManage: boolean;
     canAdd: { building: boolean; land: boolean; vehicle: boolean; other: boolean };
+    canUnits: boolean;
 }>();
 
 const canAddKind = (code: string) => {
@@ -46,8 +47,8 @@ const canAddKind = (code: string) => {
 };
 
 const { t } = useI18n();
-const { can, hasModule } = usePermission();
-const showUnits = computed(() => hasModule('rental') && can('rental.units.view'));
+const { hasModule, can } = usePermission();
+const showUnits = computed(() => hasModule('rental') && props.canUnits);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('props.title'), href: '/properties' },
@@ -157,7 +158,7 @@ const createButtons = computed(() => {
                                     <span v-if="!r.is_active" class="ml-1 text-xs text-muted-foreground">({{ t('common.inactive') }})</span>
                                 </td>
                                 <td class="px-4 py-2 text-right">
-                                    <Button v-if="canManage && r.kind !== 'building'" as-child size="sm" variant="outline">
+                                    <Button v-if="can('core.properties.edit') && r.kind !== 'building'" as-child size="sm" variant="outline">
                                         <Link :href="route('core.properties.edit', r.id)">{{ t('common.edit') }}</Link>
                                     </Button>
                                 </td>

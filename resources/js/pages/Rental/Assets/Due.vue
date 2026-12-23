@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
@@ -84,7 +86,7 @@ const when = (r: Row) => (r.days < 0 ? t('assets.overdue_by', { n: -r.days }) : 
                                 <td class="px-4 py-2">{{ r.building }}</td>
                                 <td class="px-4 py-2">{{ r.next_due_on }}<div class="text-xs" :class="r.overdue ? 'text-red-600' : 'text-muted-foreground'">{{ when(r) }}</div></td>
                                 <td class="px-4 py-2">{{ r.assignee ?? t('assets.unassigned') }}</td>
-                                <td class="px-4 py-2 text-right"><Button as-child size="sm" variant="outline"><Link :href="route('rental.assets.show', r.asset_id)">{{ t('assets.mark_done') }}</Link></Button></td>
+                                <td class="px-4 py-2 text-right"><Button v-if="can('rental.assets.mark_done')" as-child size="sm" variant="outline"><Link :href="route('rental.assets.show', r.asset_id)">{{ t('assets.mark_done') }}</Link></Button></td>
                             </tr>
                             <tr v-if="rows.length === 0"><td colspan="6" class="px-4 py-8 text-center text-muted-foreground">{{ t('assets.all_ok') }}</td></tr>
                         </tbody>

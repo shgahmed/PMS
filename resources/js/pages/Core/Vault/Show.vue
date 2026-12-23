@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -90,10 +92,8 @@ const left = computed(() => {
                 </div>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('core.vault.index')">{{ t('common.back') }}</Link></Button>
-                    <template v-if="canManage">
-                        <Button as-child variant="outline"><Link :href="route('core.vault.edit', document.id)">{{ t('common.edit') }}</Link></Button>
-                        <Button variant="outline" @click="remove">{{ t('common.delete') }}</Button>
-                    </template>
+                    <Button v-if="can('core.vault.edit')" as-child variant="outline"><Link :href="route('core.vault.edit', document.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="can('core.vault.delete')" variant="outline" @click="remove">{{ t('common.delete') }}</Button>
                 </div>
             </div>
 
@@ -116,7 +116,7 @@ const left = computed(() => {
                 </CardContent>
             </Card>
 
-            <Card v-if="canManage">
+            <Card v-if="can('core.vault.upload')">
                 <CardHeader class="pb-2">
                     <CardTitle class="text-base">{{ t('vault.new_version') }}</CardTitle>
                     <p class="text-xs text-muted-foreground">{{ t('vault.new_version_hint') }}</p>
@@ -144,14 +144,18 @@ const left = computed(() => {
                         <div class="flex min-w-0 items-center gap-3">
                             <FileText class="size-8 shrink-0 text-muted-foreground" />
                             <div class="min-w-0">
-                                <a :href="route('core.vault.file', [document.id, v.id])" target="_blank" rel="noopener" class="block truncate font-medium hover:underline">
+                                <a v-if="can('core.vault.download')" :href="route('core.vault.file', [document.id, v.id])" target="_blank" rel="noopener" class="block truncate font-medium hover:underline">
                                     v{{ v.version_no }} · {{ v.original_name }}
                                     <span v-if="i === 0" class="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs font-normal text-green-800">{{ t('vault.current') }}</span>
                                 </a>
+                                <span v-else class="block truncate font-medium">
+                                    v{{ v.version_no }} · {{ v.original_name }}
+                                    <span v-if="i === 0" class="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs font-normal text-green-800">{{ t('vault.current') }}</span>
+                                </span>
                                 <div class="truncate text-xs text-muted-foreground">{{ kb(v.size) }} · {{ v.at }} · {{ v.by ?? '—' }}<template v-if="v.note"> · {{ v.note }}</template></div>
                             </div>
                         </div>
-                        <Button as-child size="sm" variant="outline">
+                        <Button v-if="can('core.vault.download')" as-child size="sm" variant="outline">
                             <a :href="route('core.vault.file', [document.id, v.id])" target="_blank" rel="noopener">{{ v.opens ? t('common.view') : t('vault.download') }}</a>
                         </Button>
                     </div>

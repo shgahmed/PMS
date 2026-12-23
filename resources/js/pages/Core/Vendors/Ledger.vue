@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -64,8 +66,8 @@ const printPage = () => window.print();
                 </div>
                 <div class="flex flex-wrap gap-2 print:hidden">
                     <Button as-child variant="outline"><Link :href="route('core.vendors.index')">{{ t('common.back') }}</Link></Button>
-                    <Button variant="outline" @click="printPage">{{ t('common.print') }}</Button>
-                    <Button as-child><Link :href="route('core.payables.create', { vendor_id: vendor.id })">{{ t('payables.add') }}</Link></Button>
+                    <Button v-if="can('core.ledger.print')" variant="outline" @click="printPage">{{ t('common.print') }}</Button>
+                    <Button v-if="can('core.payables.add')" as-child><Link :href="route('core.payables.create', { vendor_id: vendor.id })">{{ t('payables.add') }}</Link></Button>
                 </div>
             </div>
 

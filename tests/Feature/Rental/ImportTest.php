@@ -185,6 +185,7 @@ class ImportTest extends TestCase
     public function test_only_the_buildings_the_user_may_see_can_be_imported_into(): void
     {
         $this->manager->givePermissionTo('rental.units.manage');
+        $this->manager->givePermissionTo('rental.units.import');
 
         [, $p] = $this->preview($this->manager, 'units', self::UNIT_HEAD."B1,1,1A,flat,100,0,vacant\nB2,1,1A,flat,100,0,vacant\n");
 

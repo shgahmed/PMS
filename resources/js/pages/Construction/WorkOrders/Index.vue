@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -38,8 +40,8 @@ const apply = () => router.get(route('construction.workorders.index'), project.v
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="w-56"><FormSelect v-model="project" :placeholder="t('wo.all_projects')" @update:model-value="apply"><option v-for="p in projects" :key="p.id" :value="String(p.id)">{{ p.name }}</option></FormSelect></div>
-                    <Button v-if="can.manage && project" as-child><Link :href="route('construction.projects.workorders.create', project)">{{ t('wo.new') }}</Link></Button>
-                    <Button v-if="project" as-child variant="outline"><Link :href="route('construction.projects.contractors', project)">{{ t('wo.ledger') }}</Link></Button>
+                    <Button v-if="canPermission('construction.workorders.add') && project" as-child><Link :href="route('construction.projects.workorders.create', project)">{{ t('wo.new') }}</Link></Button>
+                    <Button v-if="project && canPermission('construction.workorders.open_ledger')" as-child variant="outline"><Link :href="route('construction.projects.contractors', project)">{{ t('wo.ledger') }}</Link></Button>
                 </div>
             </div>
             <Card>

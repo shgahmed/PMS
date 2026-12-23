@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
@@ -64,15 +66,15 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2 print:hidden">
-                    <Button variant="outline" @click="print">{{ t('common.print') }}</Button>
-                    <WhatsAppButton :href="b.wa" />
+                    <Button v-if="can('rental.bills.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
+                    <WhatsAppButton v-if="can('rental.bills.whatsapp')" :href="b.wa" />
                     <Button v-if="canReceive && ['issued', 'partial'].includes(b.status)" as-child>
                         <Link :href="route('rental.payments.create', { building_id: b.building.id, tenant_id: b.tenant.id, bill_id: b.id })">{{ t('payments.receive') }}</Link>
                     </Button>
-                    <Button v-if="canGenerate && b.status === 'draft'" variant="outline" @click="refreshUtilities">{{ t('bills.refresh_meters') }}</Button>
-                    <Button v-if="canGenerate && b.status === 'draft'" @click="issue">{{ t('bills.issue') }}</Button>
-                    <Button v-if="canGenerate && b.status === 'draft'" variant="destructive" @click="discard">{{ t('bills.discard') }}</Button>
-                    <Button v-if="canGenerate && b.status === 'issued'" variant="destructive" @click="cancel">{{ t('bills.cancel') }}</Button>
+                    <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.refresh_meters')" variant="outline" @click="refreshUtilities">{{ t('bills.refresh_meters') }}</Button>
+                    <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.issue')" @click="issue">{{ t('bills.issue') }}</Button>
+                    <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.discard')" variant="destructive" @click="discard">{{ t('bills.discard') }}</Button>
+                    <Button v-if="canGenerate && b.status === 'issued' && can('rental.bills.cancel')" variant="destructive" @click="cancel">{{ t('bills.cancel') }}</Button>
                 </div>
             </div>
 
@@ -107,7 +109,7 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
                         <FormField :label="t('bills.discount')" for="discount" :error="draftForm.errors.discount"><Input id="discount" type="number" step="0.01" min="0" v-model="draftForm.discount" /></FormField>
                         <FormField :label="t('bills.due_date')" for="due" :error="draftForm.errors.due_date"><Input id="due" type="date" v-model="draftForm.due_date" required /></FormField>
                         <FormField :label="t('common.notes')" for="notes" :error="draftForm.errors.notes"><Input id="notes" v-model="draftForm.notes" /></FormField>
-                        <Button type="submit" :disabled="draftForm.processing">{{ t('common.save') }}</Button>
+                        <Button v-if="can('rental.bills.edit')" type="submit" :disabled="draftForm.processing">{{ t('common.save') }}</Button>
                     </form>
                 </CardContent>
             </Card>

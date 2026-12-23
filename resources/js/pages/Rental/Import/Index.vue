@@ -14,7 +14,8 @@ interface PreviewRow {
 }
 
 const props = defineProps<{
-    type: 'units' | 'tenants';
+    type: 'units' | 'tenants' | 'buildings' | 'land' | 'vehicle' | 'machine';
+    routePrefix: 'rental.import' | 'core.import';
     columns: { name: string; required: boolean; example: string }[];
     preview: { token: string; missing: string[]; unknown: string[]; ok: number; bad: number; rows: PreviewRow[] } | null;
     problem: string | null;
@@ -23,11 +24,26 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const page = usePage();
-const listRoute = computed(() => (props.type === 'units' ? 'rental.units.index' : 'rental.tenants.index'));
+const listRoute = computed(() => {
+    if (props.type === 'units') return 'rental.units.index';
+    if (props.type === 'tenants') return 'rental.tenants.index';
+    if (props.type === 'buildings') return 'rental.buildings.index';
+    return 'core.properties.index';
+});
+const backHref = computed(() => {
+    if (['land', 'vehicle', 'machine'].includes(props.type)) return route('core.properties.create', { kind: props.type });
+    return route(listRoute.value);
+});
+const importRoute = (name: string, params: Record<string, string> = {}) => route(`${props.routePrefix}.${name}`, { type: props.type, ...params });
 const title = computed(() => t(`import.title_${props.type}`));
+const backLabel = computed(() => {
+    if (props.type === 'buildings') return t('nav.rental.buildings');
+    if (['land', 'vehicle', 'machine'].includes(props.type)) return t('props.title');
+    return t(`nav.rental.${props.type}`);
+});
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
-    { title: t(`nav.rental.${props.type}`), href: route(listRoute.value) },
+    { title: backLabel.value, href: backHref.value },
     { title: title.value, href: '#' },
 ]);
 
@@ -35,15 +51,15 @@ const errors = computed(() => Object.values((page.props.errors ?? {}) as Record<
 const shownColumns = computed(() => (props.preview?.rows[0] ? Object.keys(props.preview.rows[0].data) : []));
 
 const form = useForm<{ file: File | null }>({ file: null });
-const upload = () => form.post(route('rental.import.preview', props.type), { forceFormData: true });
+const upload = () => form.post(importRoute('preview'), { forceFormData: true });
 
 const commitForm = useForm({ token: props.preview?.token ?? '' });
 const commit = () => {
     if (!props.preview) return;
     commitForm.token = props.preview.token;
-    if (confirm(t('import.confirm', { n: props.preview.ok }))) commitForm.post(route('rental.import.commit', props.type));
+    if (confirm(t('import.confirm', { n: props.preview.ok }))) commitForm.post(importRoute('commit'));
 };
-const startOver = () => router.get(route('rental.import.show', props.type));
+const startOver = () => router.get(importRoute('show'));
 </script>
 
 <template>
@@ -56,7 +72,7 @@ const startOver = () => router.get(route('rental.import.show', props.type));
                     <h1 class="text-2xl font-semibold">{{ title }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('import.subtitle', { max: maxRows }) }}</p>
                 </div>
-                <Button as-child variant="outline"><Link :href="route(listRoute)">{{ t('common.back') }}</Link></Button>
+                <Button as-child variant="outline"><Link :href="backHref">{{ t('common.back') }}</Link></Button>
             </div>
 
             <p v-if="problem" class="rounded-md bg-red-100 px-3 py-2 text-sm text-red-800">{{ problem }}</p>
@@ -68,7 +84,7 @@ const startOver = () => router.get(route('rental.import.show', props.type));
                 <CardContent class="flex flex-col gap-4">
                     <ol class="list-decimal space-y-1 pl-5 text-sm">
                         <li>
-                            <a :href="route('rental.import.template', type)" class="underline">{{ t('import.download') }}</a>
+                            <a :href="importRoute('template')" class="underline">{{ t('import.download') }}</a>
                             {{ t('import.fill_hint') }}
                         </li>
                         <li>{{ t('import.save_hint') }}</li>
@@ -98,7 +114,7 @@ const startOver = () => router.get(route('rental.import.show', props.type));
                             </tbody>
                         </table>
                     </div>
-                    <p class="text-xs text-muted-foreground">{{ t(`import.notes_${type}`) }}</p>
+                    <p class="text-xs text-muted-foreground">{{ t(`import.notes_${type}`, t('import.notes_records')) }}</p>
                 </CardContent>
             </Card>
 

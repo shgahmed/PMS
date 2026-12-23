@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -78,8 +80,8 @@ const submitCancel = () => cancelForm.post(route('core.payables.cancel', props.b
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <Button as-child variant="outline"><Link :href="route('core.payables.index')">{{ t('common.back') }}</Link></Button>
-                    <Button v-if="canEdit" as-child variant="outline"><Link :href="route('core.payables.edit', bill.id)">{{ t('common.edit') }}</Link></Button>
-                    <Button v-if="canCancel" variant="outline" @click="cancelling = true">{{ t('payables.cancel_bill') }}</Button>
+                    <Button v-if="canEdit && can('core.payables.edit')" as-child variant="outline"><Link :href="route('core.payables.edit', bill.id)">{{ t('common.edit') }}</Link></Button>
+                    <Button v-if="canCancel && can('core.payables.cancel')" variant="outline" @click="cancelling = true">{{ t('payables.cancel_bill') }}</Button>
                     <Button v-if="canPay" as-child><Link :href="route('core.expenses.create', { bill: bill.id })">{{ t('payables.pay') }}</Link></Button>
                 </div>
             </div>

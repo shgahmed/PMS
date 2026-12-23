@@ -5,12 +5,18 @@ namespace Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Property;
+use Modules\Core\Models\PropertyDocument;
+use Modules\Core\Models\VaultDocument;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\PropertyService;
 
@@ -20,6 +26,7 @@ class PropertyController extends Controller
     public function __construct(
         private readonly PropertyService $properties,
         private readonly MasterDataService $master,
+        private readonly \Modules\Core\Services\AttachedDocumentService $attachments,
     ) {}
 
     public function index(Request $request): Response
@@ -52,6 +59,7 @@ class PropertyController extends Controller
                 'vehicle' => $request->user()->can('core.properties.add_vehicle'),
                 'other' => $request->user()->can('core.properties.add_other'),
             ],
+            'canUnits' => $request->user()->can('core.properties.units'),
         ]);
     }
 
@@ -73,6 +81,10 @@ class PropertyController extends Controller
             'property' => null,
             'kind' => $kind,
             'options' => $this->options(),
+            'transfer' => collect(['land', 'vehicle', 'machine'])->mapWithKeys(fn ($type) => [$type => [
+                'import' => $request->user()->can("core.properties.import_$type"),
+                'export' => $request->user()->can("core.properties.export_$type"),
+            ]])->all(),
         ]);
     }
 
@@ -88,7 +100,14 @@ class PropertyController extends Controller
 
         $this->authorizeAdd($request, $kind);
         $detail = $this->detailFrom($request, $kind);
-        $property = $this->properties->create($data + ['kind' => $kind], $detail, $request->user());
+        $documents = $this->attachments->validated($request);
+
+        $property = DB::transaction(function () use ($data, $kind, $detail, $documents, $request) {
+            $property = $this->properties->create($data + ['kind' => $kind], $detail, $request->user());
+            $this->attachments->store('property', $property->id, $documents, $request->user());
+
+            return $property;
+        });
 
         return redirect()->route('core.properties.show', $property)->with('success', 'Property saved.');
     }
@@ -106,23 +125,44 @@ class PropertyController extends Controller
                 'total_investment_cost' => (float) $property->total_investment_cost,
                 'address' => $property->address,
                 'area' => $property->area,
-                'land' => $property->land?->only([
+                'land' => $property->land ? $property->land->only([
                     'land_area', 'land_unit', 'plot_no', 'dag_no', 'khatian_no', 'mouza', 'mutation_no', 'holding_no',
-                ]) + ['mutation_on' => $property->land?->mutation_on?->toDateString()],
-                'vehicle' => $property->vehicle?->only([
+                ]) + ['mutation_on' => $property->land->mutation_on?->toDateString()] : null,
+                'vehicle' => $property->vehicle ? $property->vehicle->only([
                     'reg_no', 'make', 'model', 'year', 'vin', 'color', 'fuel_type',
                 ]) + [
-                    'fitness_expires_on' => $property->vehicle?->fitness_expires_on?->toDateString(),
-                    'tax_token_expires_on' => $property->vehicle?->tax_token_expires_on?->toDateString(),
-                    'insurance_expires_on' => $property->vehicle?->insurance_expires_on?->toDateString(),
-                ],
+                    'fitness_expires_on' => $property->vehicle->fitness_expires_on?->toDateString(),
+                    'tax_token_expires_on' => $property->vehicle->tax_token_expires_on?->toDateString(),
+                    'insurance_expires_on' => $property->vehicle->insurance_expires_on?->toDateString(),
+                ] : null,
                 'building' => $property->building ? [
                     'id' => $property->building->id,
                     'type' => $property->building->type,
                     'floors_count' => $property->building->floors_count,
                 ] : null,
+                'documents' => $this->attachments->list('property', $property->id),
             ],
             'canManage' => $request->user()->can('core.properties.manage'),
+            'documentTypes' => $this->attachments->types(),
+            'attachmentOwner' => 'property',
+            'attachmentId' => $property->id,
+            'canUploadDocuments' => $request->user()->can('core.properties.manage'),
+        ]);
+    }
+
+    public function documentFile(Request $request, Property $property, PropertyDocument $document): BinaryFileResponse
+    {
+        $this->visible($request, $property);
+        abort_unless((int) $document->property_id === (int) $property->id, 404);
+        abort_unless(Storage::disk('local')->exists($document->path), 404);
+
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', $document->original_name) ?: 'document';
+
+        return response()->file(Storage::disk('local')->path($document->path), [
+            'Content-Type' => $document->mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => 'inline; filename="'.$name.'"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -175,6 +215,9 @@ class PropertyController extends Controller
             ],
             'kind' => $property->kind,
             'options' => $this->options(),
+            'documents' => $this->attachments->list('property', $property->id),
+            'attachmentOwner' => 'property',
+            'attachmentId' => $property->id,
         ]);
     }
 
@@ -187,7 +230,13 @@ class PropertyController extends Controller
 
         $data = $this->validated($request, $property);
         unset($data['kind']);
-        $this->properties->update($property, $data, $this->detailFrom($request, $property->kind));
+        $detail = $this->detailFrom($request, $property->kind);
+        $documents = $this->attachments->validated($request);
+
+        DB::transaction(function () use ($property, $data, $detail, $documents, $request) {
+            $this->properties->update($property, $data, $detail);
+            $this->attachments->store('property', $property->id, $documents, $request->user());
+        });
 
         return redirect()->route('core.properties.show', $property)->with('success', 'Property updated.');
     }
@@ -305,6 +354,7 @@ class PropertyController extends Controller
             'lifecycle' => $this->master->codes(MasterItem::TYPE_PROPERTY_LIFECYCLE),
             'land_units' => $this->master->codes(MasterItem::TYPE_LAND_UNIT),
             'fuels' => $this->master->codes(MasterItem::TYPE_VEHICLE_FUEL),
+            'document_types' => $this->master->options(MasterItem::TYPE_DOCUMENT_CATEGORY),
         ];
     }
 }

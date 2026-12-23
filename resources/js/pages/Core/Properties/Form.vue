@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
+import ImportExportButtons from '@/components/ImportExportButtons.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -19,8 +21,15 @@ const props = defineProps<{
         lifecycle: string[];
         land_units: string[];
         fuels: string[];
+        document_types?: { code: string; label: string }[];
     };
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    transfer?: Record<string, { import: boolean; export: boolean }>;
 }>();
+
+const transferType = computed(() => (['land', 'vehicle', 'machine'].includes(form.kind) ? form.kind as 'land' | 'vehicle' | 'machine' : null));
+const canImport = computed(() => (transferType.value ? props.transfer?.[transferType.value]?.import ?? false : false));
+const canExport = computed(() => (transferType.value ? props.transfer?.[transferType.value]?.export ?? false : false));
 
 const { t } = useI18n();
 const editing = computed(() => props.property !== null);
@@ -61,6 +70,7 @@ const form = useForm({
     fitness_expires_on: vehicle.fitness_expires_on ?? '',
     tax_token_expires_on: vehicle.tax_token_expires_on ?? '',
     insurance_expires_on: vehicle.insurance_expires_on ?? '',
+    documents: [{ type: '', file: null as File | null }],
 });
 
 const kind = computed(() => form.kind);
@@ -72,8 +82,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 const submit = () => {
-    if (props.property) form.put(route('core.properties.update', props.property.id));
-    else form.post(route('core.properties.store'));
+    const options = { forceFormData: true };
+    if (props.property) form.put(route('core.properties.update', props.property.id), options);
+    else form.post(route('core.properties.store'), options);
 };
 </script>
 
@@ -82,7 +93,12 @@ const submit = () => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
-            <h1 class="text-2xl font-semibold">{{ editing ? t('common.edit') : t(`props.add_${kind}`, t('props.add')) }}</h1>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h1 class="text-2xl font-semibold">{{ editing ? t('common.edit') : t(`props.add_${kind}`, t('props.add')) }}</h1>
+                <div v-if="!editing && transferType" class="flex flex-wrap gap-2">
+                    <ImportExportButtons :type="transferType" :can-import="canImport" :can-export="canExport" />
+                </div>
+            </div>
 
             <Card>
                 <CardContent class="pt-6">
@@ -143,6 +159,15 @@ const submit = () => {
                             <FormField :label="t('props.tax_token')" for="v_tax" :error="form.errors.tax_token_expires_on"><Input id="v_tax" type="date" v-model="form.tax_token_expires_on" /></FormField>
                             <FormField :label="t('props.insurance')" for="v_ins" :error="form.errors.insurance_expires_on"><Input id="v_ins" type="date" v-model="form.insurance_expires_on" /></FormField>
                         </template>
+
+                        <div class="md:col-span-2 border-t pt-3">
+                            <DocumentUploadFields
+                                v-model="form.documents"
+                                :types="options.document_types"
+                                :saved="documents"
+                                :errors="form.errors as Record<string, string | undefined>"
+                            />
+                        </div>
 
                         <FormField :label="t('vault.notes')" for="p_notes" :error="form.errors.notes" class="md:col-span-2"><Input id="p_notes" v-model="form.notes" /></FormField>
                         <label class="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" v-model="form.is_active" /> {{ t('common.active') }}</label>

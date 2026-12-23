@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import AdminTabs from '@/components/AdminTabs.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -271,7 +273,7 @@ const create = () =>
                                     </select>
                                     <p v-if="form.copy_from" class="text-xs text-muted-foreground">{{ t('perm.copy_preview') }}</p>
                                 </div>
-                                <Button type="submit" size="sm" :disabled="form.processing">{{ t('perm.create') }}</Button>
+                                <Button v-if="can('core.roles.add')" type="submit" size="sm" :disabled="form.processing">{{ t('perm.create') }}</Button>
                             </form>
                         </CardContent>
                     </Card>
@@ -358,9 +360,9 @@ const create = () =>
                         <div v-if="!locked" class="flex flex-wrap gap-2">
                             <Button size="sm" variant="outline" @click="set(matrix.flatMap(namesOf), true)">{{ t('perm.select_all') }}</Button>
                             <Button size="sm" variant="outline" @click="set(matrix.flatMap(namesOf), false)">{{ t('perm.clear_all') }}</Button>
-                            <Button v-if="role.is_system" size="sm" variant="outline" @click="reset">{{ t('perm.reset') }}</Button>
-                            <Button v-else size="sm" variant="destructive" @click="destroy">{{ t('perm.delete') }}</Button>
-                            <Button size="sm" :disabled="!dirty" @click="save">{{ t('perm.save') }}</Button>
+<Button v-if="role.is_system && can('core.roles.reset')" size="sm" variant="outline" @click="reset">{{ t('perm.reset') }}</Button>
+                        <Button v-else-if="!role.is_system && can('core.roles.delete')" size="sm" variant="destructive" @click="destroy">{{ t('perm.delete') }}</Button>
+                            <Button v-if="can('core.roles.edit')" size="sm" :disabled="!dirty" @click="save">{{ t('perm.save') }}</Button>
                         </div>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-6">

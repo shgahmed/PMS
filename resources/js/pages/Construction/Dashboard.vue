@@ -86,7 +86,7 @@ const bar = (s: string) => ({ ok: 'bg-primary', warn: 'bg-amber-500', over: 'bg-
                                     <td colspan="5" class="px-4 py-10 text-center">
                                         <p class="text-muted-foreground">{{ t('cdash.empty') }}</p>
                                         <div class="mt-3 flex flex-wrap justify-center gap-2">
-                                            <Button as-child><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
+                                            <Button v-if="can('construction.projects.add')" as-child><Link :href="route('construction.projects.create')">{{ t('cons.add') }}</Link></Button>
                                             <Button as-child variant="outline"><Link :href="route('construction.projects.index')">{{ t('cdash.view_projects') }}</Link></Button>
                                         </div>
                                     </td>

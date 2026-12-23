@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can: canPermission } = usePermission();
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,7 +35,7 @@ const money = (v: number | string | null) => Number(v ?? 0).toLocaleString(undef
 const qty = (v: number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 3 });
 const tone = (s: string) => (s === 'approved' ? 'text-green-700' : ['rejected', 'cancelled'].includes(s) ? 'text-red-600' : ['submitted', 'draft'].includes(s) ? 'text-amber-600' : 'text-muted-foreground');
 const url = (name: string) => route(`construction.projects.workorders.bills.${name}`, { project: props.project.id, workOrder: props.workOrder.id, bill: props.bill.id });
-const editable = computed(() => props.bill.status === 'draft' && props.can.manage);
+const editable = computed(() => props.bill.status === 'draft' && canPermission('construction.workorders.edit_bill'));
 
 const form = useForm({
     bill_date: props.bill.bill_date,
@@ -62,10 +64,10 @@ const decide = (decision: 'approve' | 'reject') => router.post(url('decide'), { 
                     <p v-if="bill.decided_by" class="text-sm text-muted-foreground">{{ t('wo.decided_by') }}: {{ bill.decided_by }} · {{ bill.decided_at }}<span v-if="bill.decision_note"> - {{ bill.decision_note }}</span></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="can.manage && bill.status === 'draft'" @click="post('submit')">{{ t('wo.submit_bill') }}</Button>
-                    <Button v-if="can.approve_bill && bill.status === 'submitted'" @click="decide('approve')">{{ t('wo.approve') }}</Button>
-                    <Button v-if="can.approve_bill && bill.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('wo.reject') }}</Button>
-                    <Button v-if="can.manage && ['draft', 'submitted'].includes(bill.status)" variant="outline" @click="post('cancel', {}, t('wo.confirm_cancel_bill'))">{{ t('wo.cancel_bill') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.submit_bill') && bill.status === 'draft'" @click="post('submit')">{{ t('wo.submit_bill') }}</Button>
+                    <Button v-if="can.approve_bill && canPermission('construction.workorders.decide_bill') && bill.status === 'submitted'" @click="decide('approve')">{{ t('wo.approve') }}</Button>
+                    <Button v-if="can.approve_bill && canPermission('construction.workorders.decide_bill') && bill.status === 'submitted'" variant="outline" @click="rejecting = !rejecting">{{ t('wo.reject') }}</Button>
+                    <Button v-if="canPermission('construction.workorders.cancel_bill') && ['draft', 'submitted'].includes(bill.status)" variant="outline" @click="post('cancel', {}, t('wo.confirm_cancel_bill'))">{{ t('wo.cancel_bill') }}</Button>
                     <Button as-child variant="outline"><Link :href="route('construction.projects.workorders.show', [project.id, workOrder.id])">{{ t('wo.back') }}</Link></Button>
                 </div>
             </div>
@@ -118,7 +120,7 @@ const decide = (decision: 'approve' | 'reject') => router.post(url('decide'), { 
                         <FormField :label="t('wo.other_less')" for="b_other" :error="form.errors.other_deduction"><Input id="b_other" type="number" min="0" step="0.01" v-model="form.other_deduction" /></FormField>
                         <FormField :label="t('wo.other_note')" for="b_on" :error="form.errors.other_note"><Input id="b_on" v-model="form.other_note" maxlength="250" /></FormField>
                         <FormField :label="t('wo.bill_notes')" for="b_notes" :error="form.errors.notes"><Input id="b_notes" v-model="form.notes" maxlength="2000" /></FormField>
-                        <div><Button :disabled="form.processing" @click="save">{{ t('wo.save') }}</Button></div>
+                        <div><Button v-if="canPermission('construction.workorders.edit_bill')" :disabled="form.processing" @click="save">{{ t('wo.save') }}</Button></div>
                     </CardContent>
                 </Card>
                 <Card v-else-if="bill.notes"><CardContent class="pt-6 text-sm">{{ bill.notes }}</CardContent></Card>

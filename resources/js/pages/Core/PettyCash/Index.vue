@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -37,7 +39,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
             <h1 class="text-2xl font-semibold">{{ t('nav.core.pettycash') }}</h1>
             <p class="text-sm text-muted-foreground">{{ t('pettycash.hint') }}</p>
 
-            <Card v-if="canManage">
+            <Card v-if="can('core.pettycash.open')">
                 <CardHeader><CardTitle>{{ t('pettycash.open') }}</CardTitle></CardHeader>
                 <CardContent>
                     <form class="grid items-end gap-3 md:grid-cols-4" @submit.prevent="open">
@@ -52,7 +54,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                             </FormSelect>
                         </FormField>
                         <FormField :label="t('pettycash.float')" for="p_float" :error="form.errors.float_amount"><Input id="p_float" type="number" step="0.01" min="0" v-model="form.float_amount" required /></FormField>
-                        <Button type="submit" :disabled="form.processing">{{ t('pettycash.open') }}</Button>
+                        <Button v-if="can('core.pettycash.open')" type="submit" :disabled="form.processing">{{ t('pettycash.open') }}</Button>
                     </form>
                 </CardContent>
             </Card>

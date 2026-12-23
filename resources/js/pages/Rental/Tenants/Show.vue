@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AttachedDocuments from '@/components/AttachedDocuments.vue';
+import { usePermission } from '@/composables/usePermission';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,9 +40,13 @@ const props = defineProps<{
     }[];
     stats: { open_bills: number; due: number; open_complaints: number; pending_docs: number };
     canManage: boolean;
+    documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    documentTypes?: { code: string; label: string }[];
+    canUploadDocuments?: boolean;
 }>();
 
 const { t } = useI18n();
+const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
     { title: t('nav.rental.tenants'), href: '/rental/tenants' },
@@ -67,9 +73,9 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                     <p class="text-sm">{{ tenant.phone }}<template v-if="tenant.email"> · {{ tenant.email }}</template></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <WhatsAppButton :href="tenant.wa" />
-                    <Button as-child variant="outline"><Link :href="route('rental.tenants.documents.index', tenant.id)">{{ t('docs.button') }}</Link></Button>
-                    <Button v-if="canManage" as-child variant="outline"><Link :href="route('rental.tenants.edit', tenant.id)">{{ t('common.edit') }}</Link></Button>
+                    <WhatsAppButton v-if="can('rental.tenants.whatsapp')" :href="tenant.wa" />
+                    <Button v-if="can('rental.tenants.kyc_documents')" as-child variant="outline"><Link :href="route('rental.tenants.documents.index', tenant.id)">{{ t('docs.button') }}</Link></Button>
+                    <Button v-if="can('rental.tenants.edit')" as-child variant="outline"><Link :href="route('rental.tenants.edit', tenant.id)">{{ t('common.edit') }}</Link></Button>
                     <Button as-child variant="outline"><Link :href="route('rental.tenants.index')">{{ t('common.back') }}</Link></Button>
                 </div>
             </div>
@@ -100,9 +106,17 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                 </CardContent>
             </Card>
 
+            <AttachedDocuments
+                owner="tenant"
+                :owner-id="tenant.id"
+                :documents="documents"
+                :document-types="documentTypes"
+                :can-upload="canUploadDocuments"
+            />
+
             <div class="flex flex-wrap gap-2">
-                <Button as-child variant="outline" size="sm"><Link :href="route('rental.tenants.ledger', tenant.id)">{{ t('nav.rental.due') }}</Link></Button>
-                <Button as-child variant="outline" size="sm"><Link :href="route('rental.complaints.index', { tenant_id: tenant.id })">{{ t('nav.rental.complaints') }}</Link></Button>
+                <Button v-if="can('rental.tenants.due')" as-child variant="outline" size="sm"><Link :href="route('rental.tenants.ledger', tenant.id)">{{ t('nav.rental.due') }}</Link></Button>
+                <Button v-if="can('rental.tenants.complaints')" as-child variant="outline" size="sm"><Link :href="route('rental.complaints.index', { tenant_id: tenant.id })">{{ t('nav.rental.complaints') }}</Link></Button>
             </div>
         </div>
     </AppLayout>

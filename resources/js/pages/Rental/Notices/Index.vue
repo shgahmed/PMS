@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -73,7 +75,7 @@ const remove = (r: Row) => window.confirm(t('notices.confirm_delete')) && router
         <div class="flex flex-col gap-4 p-4">
             <h1 class="text-2xl font-semibold">{{ t('nav.rental.notices') }}</h1>
 
-            <Card v-if="canManage">
+            <Card v-if="editing ? can('rental.notices.edit') : can('rental.notices.add')">
                 <CardHeader><CardTitle>{{ editing ? t('notices.edit') : t('notices.new') }}</CardTitle></CardHeader>
                 <CardContent>
                     <form class="grid gap-3 md:grid-cols-4" @submit.prevent="save">
@@ -90,7 +92,7 @@ const remove = (r: Row) => window.confirm(t('notices.confirm_delete')) && router
                         <FormField :label="t('notices.ends_on')" for="n_e" :error="form.errors.ends_on"><Input id="n_e" type="date" :min="form.starts_on" v-model="form.ends_on" /></FormField>
                         <label class="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" v-model="form.is_pinned" /> {{ t('notices.pinned') }}</label>
                         <div class="flex items-end gap-2">
-                            <Button type="submit" :disabled="form.processing">{{ editing ? t('common.save') : t('notices.post') }}</Button>
+                            <Button v-if="editing ? can('rental.notices.edit') : can('rental.notices.add')" type="submit" :disabled="form.processing">{{ editing ? t('common.save') : t('notices.post') }}</Button>
                             <Button v-if="editing" type="button" variant="ghost" @click="cancel">{{ t('common.cancel') }}</Button>
                         </div>
                     </form>
@@ -122,9 +124,9 @@ const remove = (r: Row) => window.confirm(t('notices.confirm_delete')) && router
                             <template v-if="!r.live"> · {{ t('notices.not_live') }}</template>
                             <template v-if="r.by"> · {{ r.by }}</template>
                         </p>
-                        <div v-if="canManage" class="flex gap-2">
-                            <Button size="sm" variant="outline" @click="edit(r)">{{ t('common.edit') }}</Button>
-                            <Button size="sm" variant="ghost" @click="remove(r)">{{ t('common.delete') }}</Button>
+                        <div v-if="can('rental.notices.edit') || can('rental.notices.delete')" class="flex gap-2">
+                            <Button v-if="can('rental.notices.edit')" size="sm" variant="outline" @click="edit(r)">{{ t('common.edit') }}</Button>
+                            <Button v-if="can('rental.notices.delete')" size="sm" variant="ghost" @click="remove(r)">{{ t('common.delete') }}</Button>
                         </div>
                     </CardContent>
                 </Card>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
+const { can } = usePermission();
 import FormSelect from '@/components/FormSelect.vue';
 import Pagination from '@/components/Pagination.vue';
 import { Button } from '@/components/ui/button';
@@ -67,7 +69,7 @@ const retry = (id: number) => router.post(route('rental.messages.retry', id), {}
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.messages') }} <span class="text-sm text-muted-foreground">({{ messages.total }})</span></h1>
-                <Button v-if="canSend" as-child>
+                <Button v-if="canSend && can('rental.messages.compose')" as-child>
                     <Link :href="route('rental.messages.compose')">{{ t('messages.compose') }}</Link>
                 </Button>
             </div>
@@ -116,7 +118,7 @@ const retry = (id: number) => router.post(route('rental.messages.retry', id), {}
                                     <div v-if="m.error" class="mt-1 max-w-48 text-xs text-red-700">{{ m.error }}</div>
                                 </td>
                                 <td v-if="canSend" class="px-4 py-2 text-right">
-                                    <Button v-if="m.status === 'failed'" size="sm" variant="outline" @click="retry(m.id)">{{ t('messages.retry') }}</Button>
+                                    <Button v-if="m.status === 'failed' && can('rental.messages.retry')" size="sm" variant="outline" @click="retry(m.id)">{{ t('messages.retry') }}</Button>
                                 </td>
                             </tr>
                             <tr v-if="messages.data.length === 0">
