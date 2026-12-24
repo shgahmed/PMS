@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@/composables/usePermission';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,8 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+const { can: canPermission } = usePermission();
 
 const props = defineProps<{
     buildings: { id: number; name: string }[];
@@ -96,7 +99,8 @@ const submit = () => form.post(route('rental.complaints.store'), { forceFormData
 
             <div class="flex gap-2">
                 <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
-                <Button as-child variant="outline"><Link :href="route('rental.complaints.index')">{{ t('common.cancel') }}</Link></Button>
+                <Button v-if="canPermission('rental.complaints.close')" as-child variant="outline"><Link :href="route('rental.complaints.index')">{{ t('common.close') }}</Link></Button>
+                <Button v-else as-child variant="outline"><Link :href="route('rental.complaints.index')">{{ t('common.cancel') }}</Link></Button>
             </div>
         </form>
     </AppLayout>

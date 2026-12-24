@@ -200,6 +200,62 @@ class DashboardTest extends TestCase
         $this->assertNull($this->actingAs($this->owner)->get('/dashboard')->viewData('page')['props']['rental']);
     }
 
+    public function test_clicking_a_dashboard_figure_returns_its_rows(): void
+    {
+        $lease = $this->lease($this->b1);
+        $this->lease($this->b2, 'vacant');
+        $billing = app(BillingService::class);
+        $bill = $billing->issue($billing->generateForLease($lease, today()->format('Y-m'), $this->owner));
+        $bill->update(['due_date' => today()->subDays(5)->toDateString()]);
+
+        $units = $this->actingAs($this->owner)->getJson('/dashboard/details?metric=units&filter=vacant')->assertOk()->json();
+        $this->assertSame('1', $units['summary'][0]['value']);
+        $this->assertCount(1, $units['rows']);
+        $this->assertSame('vacant', $units['rows'][0]['status']);
+
+        $overdue = $this->actingAs($this->owner)->getJson('/dashboard/details?metric=overdue')->assertOk()->json();
+        $this->assertSame('1', $overdue['summary'][0]['value']);
+        $this->assertSame($lease->tenant->name, $overdue['rows'][0]['title']);
+
+        $building = $this->actingAs($this->owner)->getJson('/dashboard/details?metric=building&building_id='.$this->b1->id)->assertOk()->json();
+        $this->assertNotEmpty($building['rows']);
+
+        $caretaker = tap(User::factory()->create(), fn ($u) => $u->assignRole('caretaker'));
+        $caretaker->buildings()->attach($this->b1->id);
+        $this->actingAs($caretaker)->getJson('/dashboard/details?metric=overdue')->assertForbidden();
+        $this->actingAs($caretaker)->getJson('/dashboard/details?metric=building&building_id='.$this->b2->id)->assertForbidden();
+    }
+
+    public function test_notice_and_complaint_cards_open_their_rows_in_the_detail_popup(): void
+    {
+        \Modules\Rental\Models\Notice::create([
+            'title' => 'Water tank cleaning', 'body' => 'Sunday morning', 'starts_on' => today()->toDateString(), 'is_pinned' => true,
+        ]);
+        \Modules\Rental\Models\Complaint::create([
+            'ticket_no' => 'CMP-DASH-1', 'building_id' => $this->b1->id, 'category' => 'plumbing', 'priority' => 'urgent',
+            'title' => 'Leaking tap', 'status' => 'open', 'due_at' => now()->subHour(),
+        ]);
+
+        $d = $this->props($this->owner);
+        $this->assertSame(1, $d['notices']['live']);
+        $this->assertSame('Water tank cleaning', $d['notices']['list'][0]['title']);
+        $this->assertSame(1, $d['complaints']['active']);
+        $this->assertSame('Leaking tap', $d['complaints']['list'][0]['title']);
+
+        $notices = $this->actingAs($this->owner)->getJson('/dashboard/details?metric=notices&filter=live')->assertOk()->json();
+        $this->assertSame('1', $notices['summary'][0]['value']);
+        $this->assertSame('Water tank cleaning', $notices['rows'][0]['title']);
+
+        $complaints = $this->actingAs($this->owner)->getJson('/dashboard/details?metric=complaints&filter=overdue')->assertOk()->json();
+        $this->assertSame('1', $complaints['summary'][0]['value']);
+        $this->assertStringContainsString('Leaking tap', $complaints['rows'][0]['title']);
+
+        $caretaker = tap(User::factory()->create(), fn ($u) => $u->assignRole('caretaker'));
+        \Spatie\Permission\Models\Role::findByName('caretaker', 'web')->revokePermissionTo('core.dashboard.notices');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->actingAs($caretaker->fresh())->getJson('/dashboard/details?metric=notices')->assertForbidden();
+    }
+
     public function test_dashboard_figures_follow_the_dashboard_permission(): void
     {
         $manager = tap(User::factory()->create(), fn ($u) => $u->assignRole('building_manager'));

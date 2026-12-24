@@ -194,11 +194,27 @@
         "defaulters": "Top defaulters",
         "since": "since {date}",
         "no_defaulters": "No overdue dues. 🎉",
+        "detail_hint": "Tap a row to open it.",
+        "detail_loading": "Loading details…",
+        "detail_error": "Could not load the details.",
+        "detail_count": "Records",
+        "detail_amount": "Amount",
+        "detail_truncated": "Showing the first rows. Open the full page for the rest.",
         "expiring": "Leases expiring in 60 days",
         "days_left": "{n} days",
         "none_expiring": "No lease is about to expire.",
         "buildings": "Buildings at a glance",
         "complaints": "Open complaints",
+        "complaints_open": "Still open",
+        "complaints_overdue": "Overdue",
+        "complaints_urgent": "Urgent",
+        "no_complaints": "No open complaint.",
+        "notices": "Notice board",
+        "notices_live": "On the board today",
+        "notices_pinned": "Pinned",
+        "notices_upcoming": "Starting later",
+        "notices_all": "All buildings",
+        "no_notices": "No notice is on the board.",
         "urgent_n": "{n} urgent",
         "low_stock": "Low stock items",
         "maintenance": "Planned maintenance",
@@ -1578,8 +1594,16 @@
         "opted_out": "opted out"
     },
     "notices": {
+        "add": "New notice",
+        "hint": "Notices for tenants and staff. A new notice opens from the New notice button.",
         "new": "Post a notice",
         "edit": "Edit notice",
+        "search": "Search title or details...",
+        "live": "On the board",
+        "pinned_n": "Pinned",
+        "upcoming": "Upcoming",
+        "ended": "Ended",
+        "posted_by": "Posted by",
         "title": "Title",
         "body": "Details",
         "starts_on": "Show from",
@@ -1675,6 +1699,8 @@
         "only_unread": "Unread only ({n})",
         "mark_all": "Mark all as read",
         "none": "No alerts. All good.",
+        "notice_preview": "Notice",
+        "notice_missing": "This notice is no longer available.",
         "level": {
             "warn": "Needs attention",
             "critical": "Escalated"
@@ -1751,6 +1777,9 @@
             },
             "cons_dlp": {
                 "info": "{building}: retention / DLP reminder — ends {date}."
+            },
+            "notice_posted": {
+                "warn": "New notice: {title}."
             }
         }
     },

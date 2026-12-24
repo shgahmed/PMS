@@ -361,8 +361,37 @@ class MessagingTest extends TestCase
 
         $titles = fn ($user, $q = '') => collect($this->actingAs($user)->get('/rental/notices'.$q)->assertOk()->viewData('page')['props']['rows'])->pluck('title')->sort()->values()->all();
 
-        $this->assertSame(['everyone', 'mine'], $titles($this->caretaker));
+        $this->assertSame(['everyone', 'mine'], $titles($this->caretaker, '?view=live'));
+        $this->assertSame(['everyone', 'later', 'mine', 'old'], $titles($this->caretaker));
         $this->assertSame(['everyone', 'later', 'mine', 'old'], $titles($this->manager, '?view=all'));
         $this->assertSame(['everyone', 'later', 'mine', 'old', 'theirs'], $titles($this->owner, '?view=all'));
+    }
+
+    public function test_posting_a_notice_keeps_the_chosen_dates_shows_it_and_alerts_people_who_can_see_it(): void
+    {
+        $this->actingAs($this->manager)->post('/rental/notices', $this->notice([
+            'title' => 'Festival',
+            'starts_on' => today()->addDay()->toDateString(),
+            'ends_on' => today()->addDays(6)->toDateString(),
+        ]))->assertRedirect(route('rental.notices.index', ['view' => 'all']));
+
+        $notice = Notice::firstOrFail();
+        $this->assertSame(today()->addDay()->toDateString(), $notice->starts_on->toDateString());
+        $this->assertSame(today()->addDays(6)->toDateString(), $notice->ends_on->toDateString());
+
+        $rows = collect($this->actingAs($this->manager)->get('/rental/notices')->assertOk()->viewData('page')['props']['rows']);
+        $this->assertTrue($rows->contains(fn ($row) => $row['title'] === 'Festival'));
+
+        $this->assertTrue($this->caretaker->fresh()->notifications->contains(fn ($n) => ($n->data['kind'] ?? '') === 'notice_posted'));
+        $this->assertTrue($this->manager->fresh()->notifications->contains(fn ($n) => ($n->data['kind'] ?? '') === 'notice_posted'));
+        $this->assertFalse($this->otherManager->fresh()->notifications->contains(fn ($n) => ($n->data['kind'] ?? '') === 'notice_posted'));
+
+        $alert = $this->caretaker->fresh()->notifications->first(fn ($n) => ($n->data['kind'] ?? '') === 'notice_posted');
+        $this->actingAs($this->caretaker)->get(route('core.alerts.open', $alert->id))
+            ->assertRedirect(route('core.alerts.index', ['preview' => $alert->id]));
+        $this->actingAs($this->caretaker)->get(route('core.alerts.index', ['preview' => $alert->id]))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p->where('preview.title', 'Festival')->where('preview.body', 'Lift is closed on Friday.')->where('preview.missing', false));
+        $this->assertNotNull($alert->fresh()->read_at);
     }
 }

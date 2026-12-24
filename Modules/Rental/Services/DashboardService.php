@@ -75,6 +75,7 @@ class DashboardService
                 'to_verify' => $can('rental.checklist.review') ? $taskRows['list']->where('status', 'done')->count() : null,
             ],
             'complaints' => $can('rental.complaints.view') ? $this->complaints($ids) : null,
+            'notices' => $can('rental.notices.view') ? $this->notices($user) : null,
             'maintenance' => $can('rental.assets.view') ? $this->maintenance($ids) : null,
             'approvals' => ($can('core.approvals.decide') || $can('core.expenses.approve') || $can('construction.materials.manage') || $can('construction.budget.approve'))
                 ? Approval::query()->visibleTo($user)->where('status', 'pending')->count()
@@ -168,15 +169,51 @@ class DashboardService
         return ['list' => $list, 'byBuilding' => $list->groupBy('building_id')];
     }
 
-    /** @return array{active: int, overdue: int, urgent: int} */
+    /** @return array{active: int, overdue: int, urgent: int, list: list<array<string, mixed>>} */
     private function complaints(Collection $ids): array
     {
         $active = Complaint::query()->whereIn('building_id', $ids)->whereIn('status', Complaint::ACTIVE);
+
+        $list = (clone $active)->with(['building:id,name', 'unit:id,unit_no'])
+            ->orderByRaw("priority = 'urgent' desc")->orderBy('due_at')->limit(5)->get()
+            ->map(fn (Complaint $c) => [
+                'id' => $c->id,
+                'ticket_no' => $c->ticket_no,
+                'title' => $c->title,
+                'place' => trim(($c->building?->name ?? '').($c->unit ? ' · '.$c->unit->unit_no : '')),
+                'priority' => $c->priority,
+                'status' => $c->status,
+                'overdue' => $c->isOverdue(),
+            ])->all();
 
         return [
             'active' => (clone $active)->count(),
             'overdue' => (clone $active)->where('due_at', '<', now())->count(),
             'urgent' => (clone $active)->where('priority', 'urgent')->count(),
+            'list' => $list,
+        ];
+    }
+
+    /** @return array{live: int, pinned: int, upcoming: int, list: list<array<string, mixed>>} */
+    private function notices(User $user): array
+    {
+        $visible = \Modules\Rental\Models\Notice::query()->visibleTo($user);
+        $list = (clone $visible)->live()->with('building:id,name')
+            ->orderByDesc('is_pinned')->orderByDesc('starts_on')->limit(5)->get()
+            ->map(fn ($n) => [
+                'id' => $n->id,
+                'title' => $n->title,
+                'building' => $n->building?->name,
+                'starts_on' => $n->starts_on->toDateString(),
+                'ends_on' => $n->ends_on?->toDateString(),
+                'pinned' => (bool) $n->is_pinned,
+            ])->all();
+
+        return [
+            'live' => (clone $visible)->live()->count(),
+            'pinned' => (clone $visible)->live()->where('is_pinned', true)->count(),
+            'upcoming' => (clone $visible)->whereDate('starts_on', '>', today()->toDateString())->count(),
+            'list' => $list,
         ];
     }
 

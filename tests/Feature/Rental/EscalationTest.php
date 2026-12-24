@@ -281,8 +281,18 @@ class EscalationTest extends TestCase
         $this->actingAs($this->manager)->get(route('core.alerts.index'))->assertOk()
             ->assertInertia(fn ($p) => $p->where('unread', 1)->has('alerts.data', 1)->where('alerts.data.0.kind', 'tasks_overdue'));
 
-        $this->actingAs($this->manager)->get(route('core.alerts.open', $mine->id))->assertRedirect();
+        $opened = $this->actingAs($this->manager)->get(route('core.alerts.open', $mine->id))->assertRedirect();
+        $this->assertNotSame(route('core.alerts.index'), $opened->headers->get('Location'));
         $this->assertNotNull($mine->fresh()->read_at);
+
+        // A stored link may use another local host or only a path. Opening it must still leave the alerts page.
+        $mine->forceFill(['data' => array_merge($mine->fresh()->data, ['url' => 'http://localhost:8000/rental/notices?view=all']), 'read_at' => null])->save();
+        $this->actingAs($this->manager)->get('http://localhost/alerts/'.$mine->id.'/open')
+            ->assertRedirect('/rental/notices?view=all');
+
+        $mine->forceFill(['data' => array_merge($mine->fresh()->data, ['url' => '/rental/complaints']), 'read_at' => null])->save();
+        $this->actingAs($this->manager)->get(route('core.alerts.open', $mine->id))
+            ->assertRedirect('/rental/complaints');
 
         // somebody else's alert is not reachable
         $theirs = $this->owner->notifications()->first();

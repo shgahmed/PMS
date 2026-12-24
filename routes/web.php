@@ -12,6 +12,7 @@ Route::get('/', function () {
 Route::get('manifest.webmanifest', ManifestController::class)->name('pwa.manifest');
 
 Route::get('dashboard', DashboardController::class)->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('dashboard/details', [DashboardController::class, 'details'])->middleware(['auth', 'verified'])->name('dashboard.details');
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

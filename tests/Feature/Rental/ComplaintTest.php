@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\UserPermissionOverride;
 use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\Organization;
 use Modules\Rental\Models\Complaint;
@@ -179,17 +180,53 @@ class ComplaintTest extends TestCase
         $this->assertSame(['created', 'assigned', 'status', 'status', 'status'], $c->events->pluck('type')->all());
     }
 
+    public function test_manager_can_close_an_open_ticket(): void
+    {
+        $c = $this->ticket();
+
+        $this->actingAs($this->manager)->get("/rental/complaints/{$c->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can.close', true));
+
+        $this->actingAs($this->caretaker)->post("/rental/complaints/{$c->id}/close")->assertForbidden();
+        $this->actingAs($this->manager)->post("/rental/complaints/{$c->id}/close")->assertRedirect();
+
+        $c->refresh();
+        $this->assertSame('closed', $c->status);
+        $this->assertNotNull($c->closed_at);
+    }
+
+    public function test_close_follows_role_and_user_permission(): void
+    {
+        $names = collect($this->actingAs($this->owner)->get(route('admin.roles.index'))->inertiaProps('matrix'))
+            ->flatMap(fn ($module) => collect($module['resources'])->flatMap(fn ($resource) => array_column($resource['permissions'], 'name')));
+        $this->assertContains('rental.complaints.close', $names->all());
+
+        $c = $this->ticket();
+        $this->manager->permissionOverrides()->create(['permission' => 'rental.complaints.close', 'effect' => UserPermissionOverride::DENY]);
+        $this->actingAs($this->manager->fresh())->get("/rental/complaints/{$c->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can.close', false));
+        $this->actingAs($this->manager->fresh())->post("/rental/complaints/{$c->id}/close")->assertForbidden();
+        $this->assertSame('open', $c->fresh()->status);
+
+        $this->caretaker->permissionOverrides()->create(['permission' => 'rental.complaints.close', 'effect' => UserPermissionOverride::ALLOW]);
+        $this->actingAs($this->caretaker->fresh())->get("/rental/complaints/{$c->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can.close', true));
+        $this->actingAs($this->caretaker->fresh())->post("/rental/complaints/{$c->id}/close")->assertRedirect();
+        $this->assertSame('closed', $c->fresh()->status);
+    }
+
     public function test_invalid_moves_are_rejected(): void
     {
         $c = $this->ticket();
 
-        foreach ([fn () => $this->svc()->close($c, $this->manager), fn () => $this->svc()->reopen($c, 'x', $this->manager)] as $try) {
-            try {
-                $try();
-                $this->fail('Should have been rejected');
-            } catch (ValidationException) {
-                $this->assertSame('open', $c->fresh()->status);
-            }
+        try {
+            $this->svc()->reopen($c, 'x', $this->manager);
+            $this->fail('Should have been rejected');
+        } catch (ValidationException) {
+            $this->assertSame('open', $c->fresh()->status);
         }
 
         $c = $this->svc()->cancel($c, 'duplicate', $this->manager);
@@ -446,7 +483,10 @@ class ComplaintTest extends TestCase
         $this->svc()->cancel($this->ticket(['category' => 'gas']), 'x', $this->manager);
 
         $d = $this->actingAs($this->manager)->get('/dashboard')->viewData('page')['props']['rental']['complaints'];
-        $this->assertSame(['active' => 2, 'overdue' => 1, 'urgent' => 1], $d);
+        $this->assertSame(2, $d['active']);
+        $this->assertSame(1, $d['overdue']);
+        $this->assertSame(1, $d['urgent']);
+        $this->assertCount(2, $d['list']);
 
         $this->assertNull($this->actingAs($this->guard)->get('/dashboard')->viewData('page')['props']['rental']['complaints']);
     }

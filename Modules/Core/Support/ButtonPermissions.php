@@ -73,8 +73,8 @@ class ButtonPermissions
         $add(['rental.bills.cancel'], 'rental.bills.cancel', ['rental.bills.generate']);
         $add(['rental.income.store'], 'rental.income.add', ['rental.income.manage']);
         $add(['rental.income.destroy'], 'rental.income.delete', ['rental.income.manage']);
-        $add(['rental.notices.store'], 'rental.notices.add', ['rental.notices.manage']);
-        $add(['rental.notices.update'], 'rental.notices.edit', ['rental.notices.manage']);
+        $add(['rental.notices.create', 'rental.notices.store'], 'rental.notices.add', ['rental.notices.manage']);
+        $add(['rental.notices.edit', 'rental.notices.update'], 'rental.notices.edit', ['rental.notices.manage']);
         $add(['rental.notices.destroy'], 'rental.notices.delete', ['rental.notices.manage']);
         $add(['rental.messages.compose', 'rental.messages.send'], 'rental.messages.compose', ['rental.messages.send']);
         $add(['rental.messages.retry'], 'rental.messages.retry', ['rental.messages.send']);

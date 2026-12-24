@@ -14,6 +14,7 @@ use Modules\Core\Models\Vendor;
 /**
  * Maintenance ticket.
  *   open -> assigned -> in_progress -> resolved -> closed        (resolved / closed can be re-opened)
+ *   open | assigned | in_progress | resolved -> closed
  *   open | assigned | in_progress -> cancelled
  * "Overdue" (SLA breached) is derived from due_at, never stored.
  */
@@ -32,9 +33,9 @@ class Complaint extends Model
 
     /** status => statuses it may move to. */
     public const FLOW = [
-        'open' => ['assigned', 'in_progress', 'resolved', 'cancelled'],
-        'assigned' => ['in_progress', 'resolved', 'cancelled'],
-        'in_progress' => ['resolved', 'cancelled'],
+        'open' => ['assigned', 'in_progress', 'resolved', 'closed', 'cancelled'],
+        'assigned' => ['in_progress', 'resolved', 'closed', 'cancelled'],
+        'in_progress' => ['resolved', 'closed', 'cancelled'],
         'resolved' => ['closed', 'in_progress'],
         'closed' => ['in_progress'],
         'cancelled' => [],

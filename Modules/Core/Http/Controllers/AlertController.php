@@ -6,6 +6,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Rental\Models\Notice;
 
 /** A person's own alerts (late tasks, overdue bills, stale complaints ...). */
 class AlertController
@@ -27,18 +28,109 @@ class AlertController
             'alerts' => $alerts,
             'unread' => $user->unreadNotifications()->count(),
             'filters' => ['unread' => $unreadOnly],
+            'preview' => $this->noticePreview($request),
         ]);
     }
 
-    /** Mark one as read and go to what it is about. */
+    /** Mark one as read. A notice stays on this page and opens as a preview. */
     public function open(Request $request, string $id): RedirectResponse
     {
         $n = $request->user()->notifications()->whereKey($id)->firstOrFail();
         $n->markAsRead();
 
-        $url = $n->data['url'] ?? null;
+        if (($n->data['kind'] ?? '') === 'notice_posted') {
+            return redirect()->route('core.alerts.index', ['preview' => $n->id]);
+        }
 
-        return $url && str_starts_with($url, url('/')) ? redirect($url) : redirect()->route('core.alerts.index');
+        $target = $this->internalPath($n->data['url'] ?? null);
+
+        return $target ? redirect($target) : redirect()->route('core.alerts.index');
+    }
+
+    /**
+     * Alerts store either a path or a full URL. Host and port can differ from the
+     * page the person is on (localhost vs 127.0.0.1, or an old APP_URL), so only
+     * the path is followed, and only when it stays inside this app.
+     */
+    private function internalPath(mixed $url): ?string
+    {
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        $parts = parse_url($url);
+        $path = $parts['path'] ?? null;
+        if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return null;
+        }
+
+        $host = $parts['host'] ?? null;
+        if (is_string($host) && ! $this->sameAppHost($host)) {
+            return null;
+        }
+
+        return $path.(isset($parts['query']) ? '?'.$parts['query'] : '');
+    }
+
+    private function sameAppHost(string $host): bool
+    {
+        $known = array_filter([
+            request()->getHost(),
+            parse_url((string) config('app.url'), PHP_URL_HOST),
+            'localhost',
+            '127.0.0.1',
+            '::1',
+        ]);
+
+        foreach ($known as $allowed) {
+            if (strcasecmp($host, (string) $allowed) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function noticePreview(Request $request): ?array
+    {
+        $id = $request->string('preview')->toString();
+        if ($id === '') {
+            return null;
+        }
+
+        $alert = $request->user()->notifications()->whereKey($id)->first();
+        if (! $alert || ($alert->data['kind'] ?? '') !== 'notice_posted') {
+            return null;
+        }
+
+        $noticeId = (int) ($alert->data['params']['notice_id'] ?? 0);
+        if ($noticeId < 1 && preg_match('/^notice_posted:(\d+)$/', (string) ($alert->data['key'] ?? ''), $m)) {
+            $noticeId = (int) $m[1];
+        }
+
+        $notice = $noticeId > 0
+            ? Notice::query()->visibleTo($request->user())->with(['building:id,name', 'creator:id,name'])->find($noticeId)
+            : null;
+
+        if (! $notice) {
+            return ['missing' => true, 'title' => (string) ($alert->data['params']['title'] ?? '')];
+        }
+
+        return [
+            'missing' => false,
+            'title' => $notice->title,
+            'body' => $notice->body,
+            'building' => $notice->building?->name,
+            'starts_on' => $notice->starts_on->toDateString(),
+            'ends_on' => $notice->ends_on?->toDateString(),
+            'is_pinned' => $notice->is_pinned,
+            'by' => $notice->creator?->name,
+        ];
     }
 
     public function readAll(Request $request): RedirectResponse

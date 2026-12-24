@@ -191,10 +191,10 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
             Route::post('{complaint}/start', [ComplaintController::class, 'start'])->name('start');
             Route::post('{complaint}/resolve', [ComplaintController::class, 'resolve'])->name('resolve');
             Route::post('{complaint}/comment', [ComplaintController::class, 'comment'])->name('comment');
+            Route::post('{complaint}/close', [ComplaintController::class, 'close'])->name('close');
         });
         Route::middleware('can:rental.complaints.manage')->group(function () {
             Route::post('{complaint}/assign', [ComplaintController::class, 'assign'])->name('assign');
-            Route::post('{complaint}/close', [ComplaintController::class, 'close'])->name('close');
             Route::post('{complaint}/reopen', [ComplaintController::class, 'reopen'])->name('reopen');
             Route::post('{complaint}/cancel', [ComplaintController::class, 'cancel'])->name('cancel');
         });
@@ -235,7 +235,9 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
     });
     Route::prefix('notices')->name('notices.')->group(function () {
         Route::middleware('can:rental.notices.manage')->group(function () {
+            Route::get('create', [NoticeController::class, 'create'])->name('create');
             Route::post('/', [NoticeController::class, 'store'])->name('store');
+            Route::get('{notice}/edit', [NoticeController::class, 'edit'])->name('edit')->whereNumber('notice');
             Route::put('{notice}', [NoticeController::class, 'update'])->name('update')->whereNumber('notice');
             Route::delete('{notice}', [NoticeController::class, 'destroy'])->name('destroy')->whereNumber('notice');
         });

@@ -7,9 +7,12 @@ const props = withDefaults(
         icon: Component;
         tone?: 'indigo' | 'violet' | 'emerald' | 'amber' | 'rose';
         pill?: 'good' | 'bad' | 'warn' | 'info';
+        clickable?: boolean;
     }>(),
-    { tone: 'indigo', pill: 'good' },
+    { tone: 'indigo', pill: 'good', clickable: false },
 );
+
+const emit = defineEmits<{ open: [] }>();
 
 const tones = {
     indigo: {
@@ -43,9 +46,12 @@ const t = computed(() => tones[props.tone]);
 </script>
 
 <template>
-    <div
-        class="flex flex-col rounded-2xl border bg-gradient-to-br to-white p-4 shadow-[0_4px_20px_-8px_rgba(155,28,46,0.12)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_28px_-8px_rgba(155,28,46,0.22)] dark:to-transparent"
-        :class="t.box"
+    <component
+        :is="clickable ? 'button' : 'div'"
+        :type="clickable ? 'button' : undefined"
+        class="flex w-full flex-col rounded-2xl border bg-gradient-to-br to-white p-4 text-left shadow-[0_4px_20px_-8px_rgba(155,28,46,0.12)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_28px_-8px_rgba(155,28,46,0.22)] dark:to-transparent"
+        :class="[t.box, clickable ? 'cursor-pointer' : '']"
+        @click="clickable && emit('open')"
     >
         <div class="grid h-9 w-9 place-items-center rounded-xl" :class="t.icon">
             <component :is="icon" class="h-[18px] w-[18px]" stroke-width="2.25" />
@@ -59,5 +65,5 @@ const t = computed(() => tones[props.tone]);
                 <slot name="pill" />
             </span>
         </div>
-    </div>
+    </component>
 </template>

@@ -170,7 +170,7 @@ class ComplaintController
                 'assign' => $manage && $complaint->isActive(),
                 'start' => $work && $complaint->canMoveTo('in_progress') && $complaint->isActive(),
                 'resolve' => $work && $complaint->canMoveTo('resolved'),
-                'close' => $manage && $complaint->canMoveTo('closed'),
+                'close' => $user->can('rental.complaints.close') && $complaint->canMoveTo('closed'),
                 'reopen' => $manage && $complaint->canMoveTo('in_progress') && ! $complaint->isActive(),
                 'cancel' => $manage && $complaint->canMoveTo('cancelled'),
                 'comment' => $manage || $work || $complaint->reported_by === $user->id,
@@ -230,6 +230,7 @@ class ComplaintController
     public function close(Request $request, Complaint $complaint): RedirectResponse
     {
         $this->find($request, $complaint);
+        abort_unless($request->user()->can('rental.complaints.close'), 403);
         $this->service->close($complaint, $request->user());
 
         return back()->with('success', 'Ticket closed.');

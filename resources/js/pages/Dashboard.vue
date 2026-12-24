@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DashboardDetail, { type DetailQuery } from '@/components/dashboard/DashboardDetail.vue';
 import DonutChart from '@/components/dashboard/DonutChart.vue';
 import KpiCard from '@/components/dashboard/KpiCard.vue';
 import { usePermission } from '@/composables/usePermission';
@@ -26,6 +27,7 @@ import {
     Hourglass,
     Layers,
     LayoutGrid,
+    Megaphone,
     MessageSquareWarning,
     Minus,
     PackageOpen,
@@ -135,7 +137,7 @@ const rentPct = computed(() => {
 const actions = computed(() => {
     const x = d.value;
     if (!x) return [];
-    const list: { key: string; label: string; value: string | number; sub?: string; icon: any; tone: string; href: string }[] = [];
+    const list: { key: string; label: string; value: string | number; sub?: string; icon: any; tone: string; href?: string; detail?: DetailQuery }[] = [];
     if (isSet(x.money?.overdue))
         list.push({ key: 'overdue', label: t('dashboard.act_overdue'), value: money(x.money.overdue), icon: Hourglass, tone: 'rose', href: route('rental.due.index') });
     if (x.complaints)
@@ -146,7 +148,7 @@ const actions = computed(() => {
             sub: x.complaints.urgent ? t('dashboard.urgent_n', { n: x.complaints.urgent }) : undefined,
             icon: MessageSquareWarning,
             tone: 'amber',
-            href: route('rental.complaints.index'),
+            detail: { metric: 'complaints', filter: 'active', title: t('dashboard.complaints') },
         });
     if (x.maintenance)
         list.push({
@@ -240,8 +242,10 @@ const widgetDefs = computed<WidgetDef[]>(() => {
         if (hasBuildings.value && can('core.dashboard.property_performance'))
             list.push({ id: 'performance', label: t('dashboard.property_performance'), span: 6, sizes: [5, 6, 7, 8, 12], base: 'full', tall: true });
         if (x.maintenance && can('core.dashboard.maintenance')) list.push({ id: 'maintenance', label: t('dashboard.maintenance_status'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (x.expiring && can('core.dashboard.lease_expirations')) list.push({ id: 'leases', label: t('dashboard.lease_expirations'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (actions.value.length && can('core.dashboard.action_center')) list.push({ id: 'actions', label: t('dashboard.action_center'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
+    if (x.expiring && can('core.dashboard.lease_expirations')) list.push({ id: 'leases', label: t('dashboard.lease_expirations'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+    if (x.notices && can('core.dashboard.notices')) list.push({ id: 'notices', label: t('dashboard.notices'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+    if (x.complaints && can('core.dashboard.complaints')) list.push({ id: 'complaints', label: t('dashboard.complaints'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+    if (actions.value.length && can('core.dashboard.action_center')) list.push({ id: 'actions', label: t('dashboard.action_center'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
         if (x.defaulters && can('core.dashboard.defaulters')) list.push({ id: 'defaulters', label: t('dashboard.defaulters'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
     }
     list.push({ id: 'access', label: t('dashboard.access'), span: 6, sizes: [6, 8, 12], base: 'full' });
@@ -273,6 +277,12 @@ const onDragEnd = () => {
     dragId.value = null;
     overId.value = null;
 };
+
+const detail = ref<DetailQuery | null>(null);
+const openDetail = (query: DetailQuery) => {
+    if (!editing.value) detail.value = query;
+};
+const monthLabel = (m: string) => new Date(m + '-01').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 </script>
 
 <template>
@@ -377,32 +387,42 @@ const onDragEnd = () => {
 
                         <div class="flex min-w-0 flex-1 flex-col [&>*]:flex-1" :class="editing ? 'pointer-events-none select-none' : ''">
                             <!-- ============ KPI cards ============ -->
-                            <KpiCard v-if="w.id === 'kpi_buildings'" :label="t('dashboard.kpi_buildings')" :icon="Building2" tone="indigo" pill="info">
+                            <KpiCard v-if="w.id === 'kpi_buildings'" clickable :label="t('dashboard.kpi_buildings')" :icon="Building2" tone="indigo" pill="info" @open="openDetail({ metric: 'buildings', title: t('dashboard.kpi_buildings') })">
                                 {{ d!.buildings.length }}
                                 <template v-if="d!.occupancy" #pill>{{ t('dashboard.n_units', { n: d!.occupancy.total }) }}</template>
                             </KpiCard>
 
-                            <KpiCard v-else-if="w.id === 'kpi_units'" :label="t('dashboard.kpi_units')" :icon="Layers" tone="violet" :pill="d!.occupancy.vacant > 0 ? 'warn' : 'good'">
+                            <KpiCard v-else-if="w.id === 'kpi_units'" clickable :label="t('dashboard.kpi_units')" :icon="Layers" tone="violet" :pill="d!.occupancy.vacant > 0 ? 'warn' : 'good'" @open="openDetail({ metric: 'units', filter: 'all', title: t('dashboard.kpi_units') })">
                                 {{ d!.occupancy.total }}
                                 <template #pill>{{ t('dashboard.n_vacant', { n: d!.occupancy.vacant }) }}</template>
                             </KpiCard>
 
-                            <KpiCard v-else-if="w.id === 'kpi_occ'" :label="t('dashboard.occupancy')" :icon="Percent" tone="emerald">
+                            <KpiCard v-else-if="w.id === 'kpi_occ'" clickable :label="t('dashboard.occupancy')" :icon="Percent" tone="emerald" @open="openDetail({ metric: 'occupancy', title: t('dashboard.occupancy') })">
                                 {{ d!.occupancy.percent === null ? '—' : d!.occupancy.percent + '%' }}
                                 <template #pill><ArrowUpRight class="h-3 w-3" />{{ d!.occupancy.occupied }} {{ t('dashboard.occupied') }}</template>
                             </KpiCard>
 
-                            <KpiCard v-else-if="w.id === 'kpi_billed'" :label="isSet(d!.money?.billed) ? t('dashboard.billed') : t('dashboard.collected')" :icon="Banknote" tone="amber" pill="warn">
+                            <KpiCard
+                                v-else-if="w.id === 'kpi_billed'"
+                                clickable
+                                :label="isSet(d!.money?.billed) ? t('dashboard.billed') : t('dashboard.collected')"
+                                :icon="Banknote"
+                                tone="amber"
+                                pill="warn"
+                                @open="openDetail({ metric: isSet(d!.money?.billed) ? 'billed' : 'collected', month: d!.month, title: isSet(d!.money?.billed) ? t('dashboard.billed') : t('dashboard.collected') })"
+                            >
                                 {{ money(isSet(d!.money?.billed) ? d!.money.billed : d!.money.collected) }}
                                 <template v-if="isSet(d!.money?.billed) && isSet(d!.money.collected)" #pill>{{ t('dashboard.n_collected_pct', { n: pct(d!.money.collected, d!.money.billed) }) }}</template>
                             </KpiCard>
 
                             <KpiCard
                                 v-else-if="w.id === 'kpi_net'"
+                                clickable
                                 :label="t('dashboard.net')"
                                 :icon="Number(d!.profit.net) < 0 ? TrendingDown : TrendingUp"
                                 :tone="Number(d!.profit.net) < 0 ? 'rose' : 'emerald'"
                                 :pill="Number(d!.profit.net) < 0 ? 'bad' : 'good'"
+                                @open="openDetail({ metric: 'net', month: d!.month, title: t('dashboard.net') })"
                             >
                                 {{ money(d!.profit.net) }}
                                 <template #pill>
@@ -411,7 +431,7 @@ const onDragEnd = () => {
                                 </template>
                             </KpiCard>
 
-                            <KpiCard v-else-if="w.id === 'kpi_overdue'" :label="t('dashboard.overdue')" :icon="TriangleAlert" tone="rose" pill="bad">
+                            <KpiCard v-else-if="w.id === 'kpi_overdue'" clickable :label="t('dashboard.overdue')" :icon="TriangleAlert" tone="rose" pill="bad" @open="openDetail({ metric: 'overdue', title: t('dashboard.overdue') })">
                                 {{ money(d!.money.overdue) }}
                                 <template v-if="isSet(d!.money.due)" #pill>{{ t('dashboard.due') }}: {{ money(d!.money.due) }}</template>
                             </KpiCard>
@@ -444,6 +464,7 @@ const onDragEnd = () => {
                                             class="relative flex h-full flex-1 cursor-pointer items-end justify-center gap-1 rounded-lg px-0.5 transition"
                                             :class="hover === i ? 'bg-[rgba(155,28,46,0.07)]' : ''"
                                             @mouseenter="hover = i"
+                                            @click="openDetail({ metric: 'trend', month: m.month, title: monthLabel(m.month) })"
                                         >
                                             <div v-if="hover === i" class="pointer-events-none absolute left-1/2 top-1 z-10 w-36 -translate-x-1/2 rounded-xl border bg-popover p-2.5 text-xs shadow-xl">
                                                 <div class="mb-1.5 font-semibold">{{ monthName(m.month) }} {{ m.month.slice(0, 4) }}</div>
@@ -491,12 +512,18 @@ const onDragEnd = () => {
                                         <div class="text-xs text-slate-500 dark:text-muted-foreground">{{ t('dashboard.occupied') }}</div>
                                     </DonutChart>
                                     <div class="flex min-w-0 flex-1 flex-col gap-2.5 text-sm">
-                                        <div v-for="r in legend" :key="r.label" class="flex items-center justify-between gap-3">
+                                        <button
+                                            v-for="r in legend"
+                                            :key="r.label"
+                                            type="button"
+                                            class="flex items-center justify-between gap-3 rounded-lg px-1 py-0.5 text-left hover:bg-slate-50 dark:hover:bg-muted/40"
+                                            @click="openDetail({ metric: 'units', filter: r.label === t('dashboard.occupied') ? 'occupied' : r.label === t('dashboard.vacant') ? 'vacant' : 'owner', title: r.label })"
+                                        >
                                             <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2.5 w-2.5 rounded-full" :class="r.dot" />{{ r.label }}</span>
                                             <span class="whitespace-nowrap tabular-nums text-slate-800 dark:text-foreground"
                                                 ><b>{{ r.n }}</b> <span class="text-xs text-slate-400">({{ r.p }}%)</span></span
                                             >
-                                        </div>
+                                        </button>
                                         <div class="mt-1 flex items-center justify-between border-t pt-2.5 font-medium">
                                             <span class="text-slate-600 dark:text-muted-foreground">{{ t('dashboard.kpi_units') }}</span>
                                             <b class="tabular-nums">{{ d!.occupancy.total }}</b>
@@ -518,16 +545,16 @@ const onDragEnd = () => {
                                     <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-700" :style="{ width: rentPct + '%' }" />
                                 </div>
                                 <div class="mt-auto grid grid-cols-2 gap-3 pt-5">
-                                    <div class="rounded-xl bg-slate-50 p-3 dark:bg-muted/50">
+                                    <button type="button" class="rounded-xl bg-slate-50 p-3 text-left hover:bg-emerald-50 dark:bg-muted/50" @click="openDetail({ metric: 'collected', month: d!.month, title: t('dashboard.collected') })">
                                         <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white"><Check class="h-3.5 w-3.5" /></span>
                                         <div class="mt-2 truncate text-lg font-bold tabular-nums">{{ money(d!.money.collected) }}</div>
                                         <div class="text-xs text-slate-500 dark:text-muted-foreground">{{ t('dashboard.collected') }}</div>
-                                    </div>
-                                    <div v-if="isSet(d!.money.overdue)" class="rounded-xl bg-slate-50 p-3 dark:bg-muted/50">
+                                    </button>
+                                    <button v-if="isSet(d!.money.overdue)" type="button" class="rounded-xl bg-slate-50 p-3 text-left hover:bg-amber-50 dark:bg-muted/50" @click="openDetail({ metric: 'overdue', title: t('dashboard.overdue') })">
                                         <span class="grid h-6 w-6 place-items-center rounded-full bg-amber-400 text-white"><Clock class="h-3.5 w-3.5" /></span>
                                         <div class="mt-2 truncate text-lg font-bold tabular-nums">{{ money(d!.money.overdue) }}</div>
                                         <div class="text-xs text-slate-500 dark:text-muted-foreground">{{ t('dashboard.overdue') }}</div>
-                                    </div>
+                                    </button>
                                 </div>
                             </section>
 
@@ -549,7 +576,7 @@ const onDragEnd = () => {
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y">
-                                            <tr v-for="b in d!.buildings" :key="b.id" class="transition hover:bg-[rgba(155,28,46,0.04)] dark:hover:bg-muted/40">
+                                            <tr v-for="b in d!.buildings" :key="b.id" class="cursor-pointer transition hover:bg-[rgba(155,28,46,0.04)] dark:hover:bg-muted/40" @click="openDetail({ metric: 'building', building_id: b.id, title: b.name })">
                                                 <td class="px-5 py-3">
                                                     <div class="flex items-center gap-3">
                                                         <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#9b1c2e]/10 to-rose-100 text-[#9b1c2e] dark:from-[#9b1c2e]/20 dark:to-rose-500/20 dark:text-rose-300"
@@ -594,18 +621,18 @@ const onDragEnd = () => {
                                     }}</span>
                                 </div>
                                 <div class="mt-3 flex flex-col gap-2.5 border-t pt-3 text-sm">
-                                    <div class="flex items-center justify-between">
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'maintenance', filter: 'overdue', title: t('dashboard.m_overdue') })">
                                         <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2 w-2 rounded-full bg-rose-500" />{{ t('dashboard.m_overdue') }}</span
                                         ><b class="tabular-nums">{{ d!.maintenance.overdue }}</b>
-                                    </div>
-                                    <div class="flex items-center justify-between">
+                                    </button>
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'maintenance', filter: 'due_soon', title: t('dashboard.m_due_week') })">
                                         <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2 w-2 rounded-full bg-[#9b1c2e]" />{{ t('dashboard.m_due_week') }}</span
                                         ><b class="tabular-nums">{{ d!.maintenance.due_soon }}</b>
-                                    </div>
-                                    <div class="flex items-center justify-between">
+                                    </button>
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'maintenance', filter: 'warranty', title: t('dashboard.m_warranty') })">
                                         <span class="flex items-center gap-2 text-slate-600 dark:text-muted-foreground"><span class="h-2 w-2 rounded-full bg-amber-400" />{{ t('dashboard.m_warranty') }}</span
                                         ><b class="tabular-nums">{{ d!.maintenance.warranty }}</b>
-                                    </div>
+                                    </button>
                                 </div>
                             </section>
 
@@ -636,16 +663,88 @@ const onDragEnd = () => {
                                 </div>
                             </section>
 
+                            <!-- ============ notices ============ -->
+                            <section v-else-if="w.id === 'notices'" :class="[card, 'p-5']">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><Megaphone class="h-4 w-4 text-[#9b1c2e]" />{{ t('dashboard.notices') }}</h3>
+                                    <button type="button" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-[#9b1c2e] hover:underline dark:text-rose-300" @click="openDetail({ metric: 'notices', filter: 'live', title: t('dashboard.notices_live') })">
+                                        {{ t('dashboard.view_all') }}<ChevronRight class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                                <div class="mt-3 flex items-baseline gap-3">
+                                    <span class="text-4xl font-bold tabular-nums text-slate-900 dark:text-foreground">{{ d!.notices.live }}</span>
+                                    <span class="text-sm text-slate-500 dark:text-muted-foreground">{{ t('dashboard.notices_live') }}</span>
+                                </div>
+                                <div class="mt-3 flex flex-col gap-2.5 border-t pt-3 text-sm">
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'notices', filter: 'pinned', title: t('dashboard.notices_pinned') })">
+                                        <span class="text-slate-600 dark:text-muted-foreground">{{ t('dashboard.notices_pinned') }}</span><b class="tabular-nums">{{ d!.notices.pinned }}</b>
+                                    </button>
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'notices', filter: 'upcoming', title: t('dashboard.notices_upcoming') })">
+                                        <span class="text-slate-600 dark:text-muted-foreground">{{ t('dashboard.notices_upcoming') }}</span><b class="tabular-nums">{{ d!.notices.upcoming }}</b>
+                                    </button>
+                                </div>
+                                <div class="mt-2 flex flex-col divide-y border-t">
+                                    <button v-for="n in d!.notices.list" :key="n.id" type="button" class="flex items-center gap-3 py-2.5 text-left transition hover:opacity-80" @click="openDetail({ metric: 'notices', filter: 'live', title: t('dashboard.notices_live') })">
+                                        <div class="min-w-0 flex-1">
+                                            <div class="truncate text-[13px] font-semibold">{{ n.title }}</div>
+                                            <div class="truncate text-xs text-slate-500 dark:text-muted-foreground">{{ n.building || t('dashboard.notices_all') }} · {{ n.starts_on }}</div>
+                                        </div>
+                                    </button>
+                                    <div v-if="d!.notices.list.length === 0" class="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+                                        <CircleCheck class="h-8 w-8 text-emerald-500" />
+                                        <p>{{ t('dashboard.no_notices') }}</p>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- ============ complaints ============ -->
+                            <section v-else-if="w.id === 'complaints'" :class="[card, 'p-5']">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><MessageSquareWarning class="h-4 w-4 text-amber-500" />{{ t('dashboard.complaints') }}</h3>
+                                    <button type="button" class="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-medium text-[#9b1c2e] hover:underline dark:text-rose-300" @click="openDetail({ metric: 'complaints', filter: 'active', title: t('dashboard.complaints') })">
+                                        {{ t('dashboard.view_all') }}<ChevronRight class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                                <div class="mt-3 flex items-baseline gap-3">
+                                    <span class="text-4xl font-bold tabular-nums text-slate-900 dark:text-foreground">{{ d!.complaints.active }}</span>
+                                    <span class="text-sm text-slate-500 dark:text-muted-foreground">{{ t('dashboard.complaints_open') }}</span>
+                                    <span v-if="d!.complaints.overdue > 0" class="ml-auto rounded-md bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{{ t('dashboard.overdue_n', { n: d!.complaints.overdue }) }}</span>
+                                </div>
+                                <div class="mt-3 flex flex-col gap-2.5 border-t pt-3 text-sm">
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'complaints', filter: 'overdue', title: t('dashboard.complaints_overdue') })">
+                                        <span class="text-slate-600 dark:text-muted-foreground">{{ t('dashboard.complaints_overdue') }}</span><b class="tabular-nums">{{ d!.complaints.overdue }}</b>
+                                    </button>
+                                    <button type="button" class="flex items-center justify-between rounded-lg px-1 py-1 hover:bg-slate-50 dark:hover:bg-muted/40" @click="openDetail({ metric: 'complaints', filter: 'urgent', title: t('dashboard.complaints_urgent') })">
+                                        <span class="text-slate-600 dark:text-muted-foreground">{{ t('dashboard.complaints_urgent') }}</span><b class="tabular-nums">{{ d!.complaints.urgent }}</b>
+                                    </button>
+                                </div>
+                                <div class="mt-2 flex flex-col divide-y border-t">
+                                    <button v-for="c in d!.complaints.list" :key="c.id" type="button" class="flex items-center gap-3 py-2.5 text-left transition hover:opacity-80" @click="openDetail({ metric: 'complaints', filter: c.overdue ? 'overdue' : c.priority === 'urgent' ? 'urgent' : 'active', title: t('dashboard.complaints') })">
+                                        <div class="min-w-0 flex-1">
+                                            <div class="truncate text-[13px] font-semibold">{{ c.title }}</div>
+                                            <div class="truncate text-xs text-slate-500 dark:text-muted-foreground">{{ c.ticket_no }} · {{ c.place }}</div>
+                                        </div>
+                                        <span v-if="c.priority === 'urgent'" class="whitespace-nowrap rounded-md bg-rose-100 px-2 py-1 text-[11px] font-semibold text-rose-700">{{ t('enums.complaint_priority.urgent') }}</span>
+                                    </button>
+                                    <div v-if="d!.complaints.list.length === 0" class="flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+                                        <CircleCheck class="h-8 w-8 text-emerald-500" />
+                                        <p>{{ t('dashboard.no_complaints') }}</p>
+                                    </div>
+                                </div>
+                            </section>
+
                             <!-- ============ action center ============ -->
                             <section v-else-if="w.id === 'actions'" :class="[card, 'p-5']">
                                 <h3 class="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-foreground"><Zap class="h-4 w-4 text-amber-500" />{{ t('dashboard.action_center') }}</h3>
                                 <div class="mt-4 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(125px,1fr))]">
-                                    <Link
+                                    <component
+                                        :is="a.detail ? 'button' : Link"
                                         v-for="a in actions"
                                         :key="a.key"
-                                        :href="a.href"
-                                        class="group flex flex-col rounded-xl border p-3.5 transition hover:-translate-y-0.5 hover:shadow-md"
+                                        v-bind="a.detail ? { type: 'button' } : { href: a.href }"
+                                        class="group flex flex-col rounded-xl border p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-md"
                                         :class="tiles[a.tone].box"
+                                        @click="a.detail && openDetail(a.detail)"
                                     >
                                         <div class="flex items-center justify-between">
                                             <component :is="a.icon" class="h-[18px] w-[18px]" :class="tiles[a.tone].icon" />
@@ -654,7 +753,7 @@ const onDragEnd = () => {
                                         <div class="mt-2 truncate text-2xl font-extrabold leading-none tabular-nums text-slate-900 dark:text-white" :class="tiles[a.tone].num">{{ a.value }}</div>
                                         <div class="mt-1.5 truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ a.label }}</div>
                                         <div v-if="a.sub" class="mt-0.5 truncate text-xs font-medium text-slate-600 dark:text-slate-300">{{ a.sub }}</div>
-                                    </Link>
+                                    </component>
                                 </div>
                             </section>
 
@@ -706,5 +805,6 @@ const onDragEnd = () => {
                 </TransitionGroup>
             </div>
         </div>
+        <DashboardDetail :query="detail" @close="detail = null" />
     </AppLayout>
 </template>

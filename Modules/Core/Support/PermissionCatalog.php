@@ -35,6 +35,8 @@ class PermissionCatalog
         'dashboard.property_performance',
         'dashboard.maintenance',
         'dashboard.lease_expirations',
+        'dashboard.notices',
+        'dashboard.complaints',
         'dashboard.action_center',
         'dashboard.defaulters',
     ];
