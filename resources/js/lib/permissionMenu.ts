@@ -39,6 +39,11 @@ const sub = (key: string, resources: string[], entry: string[], label = `nav.${k
 /** Same order as the sidebar, so a role is set up the way people move through the app. */
 const MENUS: MenuDef[] = [
     {
+        key: 'dashboard',
+        label: 'nav.dashboard',
+        subs: [sub('dashboard', ['core.dashboard'], ['core.dashboard.view'])],
+    },
+    {
         key: 'portfolio',
         label: 'nav.groups.portfolio',
         subs: [

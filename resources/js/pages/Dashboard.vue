@@ -222,23 +222,27 @@ const widgetDefs = computed<WidgetDef[]>(() => {
     const x = d.value;
     const list: WidgetDef[] = [];
     if (x) {
+        // each card needs its own core.dashboard.* permission on top of the data permission behind it
         const kpis: [string, string][] = [];
-        if (hasBuildings.value) kpis.push(['kpi_buildings', t('dashboard.kpi_buildings')]);
-        if (x.occupancy) kpis.push(['kpi_units', t('dashboard.kpi_units')], ['kpi_occ', t('dashboard.occupancy')]);
-        if (showBilled.value) kpis.push(['kpi_billed', isSet(x.money?.billed) ? t('dashboard.billed') : t('dashboard.collected')]);
-        if (x.profit) kpis.push(['kpi_net', t('dashboard.net')]);
-        if (isSet(x.money?.overdue)) kpis.push(['kpi_overdue', t('dashboard.overdue')]);
+        if (can('core.dashboard.summary_cards')) {
+            if (hasBuildings.value) kpis.push(['kpi_buildings', t('dashboard.kpi_buildings')]);
+            if (x.occupancy) kpis.push(['kpi_units', t('dashboard.kpi_units')], ['kpi_occ', t('dashboard.occupancy')]);
+            if (showBilled.value) kpis.push(['kpi_billed', isSet(x.money?.billed) ? t('dashboard.billed') : t('dashboard.collected')]);
+            if (x.profit) kpis.push(['kpi_net', t('dashboard.net')]);
+            if (isSet(x.money?.overdue)) kpis.push(['kpi_overdue', t('dashboard.overdue')]);
+        }
         const kpiSpan = ({ 1: 6, 2: 6, 3: 4, 4: 3, 5: 2, 6: 2 } as Record<number, number>)[kpis.length] ?? 2;
         for (const [id, label] of kpis) list.push({ id, label, span: kpiSpan, sizes: [2, 3, 4, 6], base: 'kpi' });
 
-        if (showChart.value) list.push({ id: 'chart', label: t('dashboard.trend'), span: 5, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
-        if (showDonut.value) list.push({ id: 'donut', label: t('dashboard.occupancy_overview'), span: 4, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (showRent.value) list.push({ id: 'rent', label: t('dashboard.rent_collection'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (hasBuildings.value) list.push({ id: 'performance', label: t('dashboard.property_performance'), span: 6, sizes: [5, 6, 7, 8, 12], base: 'full', tall: true });
-        if (x.maintenance) list.push({ id: 'maintenance', label: t('dashboard.maintenance_status'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (x.expiring) list.push({ id: 'leases', label: t('dashboard.lease_expirations'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
-        if (actions.value.length) list.push({ id: 'actions', label: t('dashboard.action_center'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
-        if (x.defaulters) list.push({ id: 'defaulters', label: t('dashboard.defaulters'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
+        if (showChart.value && can('core.dashboard.trend_chart')) list.push({ id: 'chart', label: t('dashboard.trend'), span: 5, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
+        if (showDonut.value && can('core.dashboard.occupancy')) list.push({ id: 'donut', label: t('dashboard.occupancy_overview'), span: 4, sizes: [3, 4, 5, 6, 12], base: 'half' });
+        if (showRent.value && can('core.dashboard.rent_collection')) list.push({ id: 'rent', label: t('dashboard.rent_collection'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+        if (hasBuildings.value && can('core.dashboard.property_performance'))
+            list.push({ id: 'performance', label: t('dashboard.property_performance'), span: 6, sizes: [5, 6, 7, 8, 12], base: 'full', tall: true });
+        if (x.maintenance && can('core.dashboard.maintenance')) list.push({ id: 'maintenance', label: t('dashboard.maintenance_status'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+        if (x.expiring && can('core.dashboard.lease_expirations')) list.push({ id: 'leases', label: t('dashboard.lease_expirations'), span: 3, sizes: [3, 4, 5, 6, 12], base: 'half' });
+        if (actions.value.length && can('core.dashboard.action_center')) list.push({ id: 'actions', label: t('dashboard.action_center'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
+        if (x.defaulters && can('core.dashboard.defaulters')) list.push({ id: 'defaulters', label: t('dashboard.defaulters'), span: 6, sizes: [4, 5, 6, 7, 8, 12], base: 'full' });
     }
     list.push({ id: 'access', label: t('dashboard.access'), span: 6, sizes: [6, 8, 12], base: 'full' });
     return list;

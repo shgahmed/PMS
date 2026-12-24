@@ -199,4 +199,15 @@ class DashboardTest extends TestCase
         $this->actingAs($this->owner)->get('/dashboard')->assertOk();
         $this->assertNull($this->actingAs($this->owner)->get('/dashboard')->viewData('page')['props']['rental']);
     }
+
+    public function test_dashboard_figures_follow_the_dashboard_permission(): void
+    {
+        $manager = tap(User::factory()->create(), fn ($u) => $u->assignRole('building_manager'));
+        $this->assertNotNull($this->props($manager));
+
+        \Spatie\Permission\Models\Role::findByName('building_manager', 'web')->revokePermissionTo('core.dashboard.view');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->assertNull($this->actingAs($manager->fresh())->get('/dashboard')->assertOk()->viewData('page')['props']['rental']);
+    }
 }

@@ -25,11 +25,26 @@ class PermissionCatalog
         return $permissions;
     }
 
+    /** Dashboard page and each of its cards; every built-in role gets them so nobody loses the home page. */
+    public const DASHBOARD = [
+        'dashboard.view',
+        'dashboard.summary_cards',
+        'dashboard.trend_chart',
+        'dashboard.occupancy',
+        'dashboard.rent_collection',
+        'dashboard.property_performance',
+        'dashboard.maintenance',
+        'dashboard.lease_expirations',
+        'dashboard.action_center',
+        'dashboard.defaulters',
+    ];
+
     /** @return array<string, list<string>> module => permission suffixes */
     private static function basePermissions(): array
     {
         return [
             'core' => [
+                ...self::DASHBOARD,
                 'users.manage', 'roles.manage', 'settings.manage', 'audit.view',
                 'reports.view',
                 'expenses.view', 'expenses.create', 'expenses.approve',
@@ -182,6 +197,7 @@ class PermissionCatalog
 
                 continue;
             }
+            $permissions = array_values(array_unique(array_merge(self::module('core', self::DASHBOARD), $permissions)));
             foreach (ButtonPermissions::grants() as $button => $sources) {
                 if (array_intersect($sources, $permissions) && ! in_array($button, $permissions, true)) {
                     $permissions[] = $button;
