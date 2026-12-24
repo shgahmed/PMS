@@ -17,6 +17,7 @@ const props = defineProps<{
     allocations: { id: number; amount: string; payment_id: number; receipt_no: string; date: string; method: string; status: string }[];
     canGenerate: boolean;
     canReceive: boolean;
+    canPay?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -71,6 +72,7 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
                     <Button v-if="canReceive && ['issued', 'partial'].includes(b.status)" as-child>
                         <Link :href="route('rental.payments.create', { building_id: b.building.id, tenant_id: b.tenant.id, bill_id: b.id })">{{ t('payments.receive') }}</Link>
                     </Button>
+                    <Button v-if="canPay" @click="router.post(route('rental.bills.pay', b.id))">{{ t('bills.pay_rent') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.refresh_meters')" variant="outline" @click="refreshUtilities">{{ t('bills.refresh_meters') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.issue')" @click="issue">{{ t('bills.issue') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.discard')" variant="destructive" @click="discard">{{ t('bills.discard') }}</Button>

@@ -125,6 +125,12 @@ class ComplaintController
             'photo' => ['nullable', 'image', 'max:8192'],
         ]);
         $this->authorizeBuilding($request, (int) $data['building_id']);
+        if (\Modules\Rental\Support\CustomerAccess::only($request->user())) {
+            $tenantId = \Modules\Rental\Support\CustomerAccess::tenantId($request->user());
+            abort_unless($tenantId > 0, 403);
+            $data['tenant_id'] = $tenantId;
+            $data['assigned_to'] = null;
+        }
 
         if (! empty($data['assigned_to'])) {
             abort_unless($this->manages($request), 403);

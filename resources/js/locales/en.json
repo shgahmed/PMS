@@ -851,7 +851,8 @@
         "previous_due_note": "Previous unpaid balance: {amount} (not included in this total).",
         "edit_draft": "Edit draft",
         "payments_applied": "Payments applied",
-        "refresh_meters": "Add meter readings"
+        "refresh_meters": "Add meter readings",
+        "pay_rent": "Pay rent"
     },
     "payments": {
         "receive": "Receive payment",

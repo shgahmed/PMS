@@ -29,7 +29,7 @@ class PaymentController
     {
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
 
-        $payments = Payment::query()
+        $payments = \Modules\Rental\Support\CustomerAccess::constrain(Payment::query(), $request->user())
             ->whereIn('building_id', $visibleIds)
             ->with(['tenant:id,name', 'building:id,name', 'collector:id,name'])
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
@@ -124,6 +124,7 @@ class PaymentController
     public function show(Request $request, Payment $payment): Response
     {
         $this->authorizeBuilding($request, $payment->building_id);
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $payment->tenant_id), 403);
         $payment->load(['tenant:id,name,phone', 'building:id,name,address', 'collector:id,name', 'allocations.bill:id,bill_no,billing_month,unit_id']);
 
         return Inertia::render('Rental/Payments/Show', [

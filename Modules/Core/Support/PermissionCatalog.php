@@ -199,7 +199,10 @@ class PermissionCatalog
 
                 continue;
             }
-            $permissions = array_values(array_unique(array_merge(self::module('core', self::DASHBOARD), $permissions)));
+            // A tenant keeps only the dashboard cards that show their own notices and complaints.
+            if ($role !== 'customer_role') {
+                $permissions = array_values(array_unique(array_merge(self::module('core', self::DASHBOARD), $permissions)));
+            }
             foreach (ButtonPermissions::grants() as $button => $sources) {
                 if (array_intersect($sources, $permissions) && ! in_array($button, $permissions, true)) {
                     $permissions[] = $button;
@@ -277,6 +280,15 @@ class PermissionCatalog
             'investor' => self::module('core', ['investors.portal']),
 
             'foreman' => self::module('construction', ['projects.view', 'workorders.view', 'measurements.record', 'labour.view', 'labour.manage', 'sitereport.fill']),
+
+            // a tenant login: own bills, payments, lease, notices and complaints only
+            'customer_role' => array_merge(
+                self::module('core', ['dashboard.view', 'dashboard.notices', 'dashboard.complaints']),
+                self::module('rental', [
+                    'bills.view', 'bills.pay', 'payments.view', 'due.view', 'leases.view',
+                    'notices.view', 'complaints.view', 'complaints.create',
+                ]),
+            ),
         ];
     }
 }

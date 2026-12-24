@@ -71,6 +71,7 @@ class ButtonPermissions
         $add(['rental.bills.utilities'], 'rental.bills.refresh_meters', ['rental.bills.generate']);
         $add(['rental.bills.destroy'], 'rental.bills.discard', ['rental.bills.generate']);
         $add(['rental.bills.cancel'], 'rental.bills.cancel', ['rental.bills.generate']);
+        $add(['rental.bills.pay'], 'rental.bills.pay', ['rental.bills.pay']);
         $add(['rental.income.store'], 'rental.income.add', ['rental.income.manage']);
         $add(['rental.income.destroy'], 'rental.income.delete', ['rental.income.manage']);
         $add(['rental.notices.create', 'rental.notices.store'], 'rental.notices.add', ['rental.notices.manage']);

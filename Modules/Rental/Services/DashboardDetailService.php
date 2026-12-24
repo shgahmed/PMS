@@ -376,7 +376,7 @@ class DashboardDetailService
         $this->allow($user, 'core.dashboard.complaints');
         $this->allow($user, 'rental.complaints.view');
 
-        $query = Complaint::query()->whereIn('building_id', $ids);
+        $query = \Modules\Rental\Support\CustomerAccess::constrain(Complaint::query(), $user)->whereIn('building_id', $ids);
         match ($filter) {
             'overdue' => $query->whereIn('status', Complaint::ACTIVE)->where('due_at', '<', now()),
             'urgent' => $query->whereIn('status', Complaint::ACTIVE)->where('priority', 'urgent'),

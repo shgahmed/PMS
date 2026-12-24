@@ -108,6 +108,10 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         Route::get('bills', [BillController::class, 'index'])->name('bills.index');
         Route::get('bills/{bill}', [BillController::class, 'show'])->name('bills.show');
     });
+    Route::middleware('can:rental.bills.pay')->group(function () {
+        Route::post('bills/{bill}/pay', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'pay'])->name('bills.pay');
+        Route::get('bills/{bill}/pay/return', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'payReturn'])->name('bills.pay.return');
+    });
 
     // Payments & dues (Sprint 1.3)
     Route::middleware('can:rental.payments.receive')->group(function () {

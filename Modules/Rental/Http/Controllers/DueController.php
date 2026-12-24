@@ -26,7 +26,7 @@ class DueController
     {
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
 
-        $bills = Bill::query()
+        $bills = \Modules\Rental\Support\CustomerAccess::constrain(Bill::query(), $request->user())
             ->whereIn('building_id', $visibleIds)
             ->whereIn('status', Bill::OPEN)->where('balance', '>', 0)
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
@@ -97,6 +97,7 @@ class DueController
     {
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
         $tenantId = $tenant;
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $tenantId), 403);
         $tenant = Tenant::findOrFail($tenantId);
 
         $entries = collect();

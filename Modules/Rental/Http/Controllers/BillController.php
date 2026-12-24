@@ -25,7 +25,7 @@ class BillController
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
         $month = $request->string('month')->toString() ?: now()->format('Y-m');
 
-        $base = Bill::query()
+        $base = \Modules\Rental\Support\CustomerAccess::constrain(Bill::query(), $request->user())
             ->whereIn('building_id', $visibleIds)
             ->when($month !== 'all', fn ($q) => $q->where('billing_month', $month))
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
@@ -106,6 +106,7 @@ class BillController
     public function show(Request $request, Bill $bill): Response
     {
         $this->authorizeBuilding($request, $bill->building_id);
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $bill->tenant_id), 403);
         $bill->load(['tenant', 'unit:id,unit_no', 'building:id,name', 'lease:id,lease_no', 'items']);
 
         $allocations = $bill->allocations()->with('payment:id,receipt_no,date,method,status')->get()
@@ -131,6 +132,11 @@ class BillController
             'allocations' => $allocations,
             'canGenerate' => $request->user()->can('rental.bills.generate'),
             'canReceive' => $request->user()->can('rental.payments.receive'),
+            'canPay' => $request->user()->can('rental.bills.pay')
+                && (float) $bill->balance > 0
+                && in_array($bill->status, Bill::OPEN, true)
+                && filled(config('cpms.portal.payment_url'))
+                && (bool) config('cpms.portal.payment_enabled', true),
         ]);
     }
 

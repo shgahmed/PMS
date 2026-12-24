@@ -29,7 +29,7 @@ class LeaseController
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
         $soon = now()->addDays(60)->toDateString();
 
-        $leases = Lease::query()
+        $leases = \Modules\Rental\Support\CustomerAccess::constrain(Lease::query(), $request->user())
             ->whereIn('building_id', $visibleIds)
             ->with(['tenant:id,name,phone', 'unit:id,unit_no', 'building:id,name'])
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))
@@ -146,6 +146,7 @@ class LeaseController
     public function show(Request $request, Lease $lease): Response
     {
         $this->authorizeBuilding($request, $lease->building_id);
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $lease->tenant_id), 403);
         $lease->load(['tenant', 'unit.floor', 'building:id,name,code', 'parent:id,lease_no']);
 
         $successor = Lease::where('parent_lease_id', $lease->id)->value('id');
@@ -221,7 +222,7 @@ class LeaseController
         $days = in_array($request->integer('days', 90), [30, 60, 90, 180], true) ? $request->integer('days', 90) : 90;
         $limit = today()->addDays($days)->toDateString();
 
-        $rows = Lease::query()->whereIn('building_id', $this->visibleBuildings($request)->pluck('core_buildings.id'))
+        $rows = \Modules\Rental\Support\CustomerAccess::constrain(Lease::query(), $request->user())->whereIn('building_id', $this->visibleBuildings($request)->pluck('core_buildings.id'))
             ->whereIn('status', Lease::HOLDING)
             ->where(fn ($q) => $q->whereDate('end_date', '<=', $limit)->orWhereNotNull('planned_move_out'))
             ->when($request->integer('building_id'), fn ($q, $id) => $q->where('building_id', $id))

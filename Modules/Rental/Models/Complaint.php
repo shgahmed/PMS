@@ -59,7 +59,9 @@ class Complaint extends Model
     /** Tickets of the user's buildings. */
     public function scopeVisibleTo($query, User $user)
     {
-        return $query->whereIn('building_id', Building::query()->visibleTo($user)->select('core_buildings.id'));
+        $query->whereIn('building_id', Building::query()->visibleTo($user)->select('core_buildings.id'));
+
+        return \Modules\Rental\Support\CustomerAccess::constrain($query, $user);
     }
 
     public function isActive(): bool

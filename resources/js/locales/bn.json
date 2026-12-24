@@ -851,7 +851,8 @@
         "previous_due_note": "পূর্বের অপরিশোধিত বাকি: {amount} (এই মোটে ধরা হয়নি)।",
         "edit_draft": "খসড়া সম্পাদনা",
         "payments_applied": "প্রযোজ্য পেমেন্ট",
-        "refresh_meters": "মিটার রিডিং যোগ করুন"
+        "refresh_meters": "মিটার রিডিং যোগ করুন",
+        "pay_rent": "ভাড়া পরিশোধ করুন"
     },
     "payments": {
         "receive": "পেমেন্ট গ্রহণ",

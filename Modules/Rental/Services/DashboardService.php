@@ -42,10 +42,11 @@ class DashboardService
         $can = fn (string $p) => $user->can($p);
 
         $units = $can('rental.units.view') ? $this->units($ids) : null;
-        $billed = $can('rental.bills.view') ? $this->sumByBuilding(Bill::whereIn('building_id', $ids)->whereIn('status', ['issued', 'partial', 'paid'])->where('billing_month', $month), 'total') : null;
-        $collected = $can('rental.payments.view') ? $this->sumByBuilding(Payment::whereIn('building_id', $ids)->where('status', 'received')->whereDate('date', '>=', $monthStart)->whereDate('date', '<=', $monthEnd), 'amount') : null;
-        $due = $can('rental.due.view') ? $this->sumByBuilding(Bill::whereIn('building_id', $ids)->whereIn('status', Bill::OPEN)->where('balance', '>', 0), 'balance') : null;
-        $overdue = $can('rental.due.view') ? $this->sumByBuilding(Bill::whereIn('building_id', $ids)->whereIn('status', Bill::OPEN)->where('balance', '>', 0)->whereDate('due_date', '<', $today->toDateString()), 'balance') : null;
+        $own = fn ($query) => \Modules\Rental\Support\CustomerAccess::constrain($query, $user);
+        $billed = $can('rental.bills.view') ? $this->sumByBuilding($own(Bill::whereIn('building_id', $ids))->whereIn('status', ['issued', 'partial', 'paid'])->where('billing_month', $month), 'total') : null;
+        $collected = $can('rental.payments.view') ? $this->sumByBuilding($own(Payment::whereIn('building_id', $ids))->where('status', 'received')->whereDate('date', '>=', $monthStart)->whereDate('date', '<=', $monthEnd), 'amount') : null;
+        $due = $can('rental.due.view') ? $this->sumByBuilding($own(Bill::whereIn('building_id', $ids))->whereIn('status', Bill::OPEN)->where('balance', '>', 0), 'balance') : null;
+        $overdue = $can('rental.due.view') ? $this->sumByBuilding($own(Bill::whereIn('building_id', $ids))->whereIn('status', Bill::OPEN)->where('balance', '>', 0)->whereDate('due_date', '<', $today->toDateString()), 'balance') : null;
         $taskRows = $can('rental.checklist.view') ? $this->todayTasks($user, $buildings) : null;
 
         $profit = null;
@@ -74,7 +75,7 @@ class DashboardService
                 'overdue' => $taskRows['list']->filter(fn (TaskInstance $t) => $t->isOverdue())->count(),
                 'to_verify' => $can('rental.checklist.review') ? $taskRows['list']->where('status', 'done')->count() : null,
             ],
-            'complaints' => $can('rental.complaints.view') ? $this->complaints($ids) : null,
+            'complaints' => $can('rental.complaints.view') ? $this->complaints($ids, $user) : null,
             'notices' => $can('rental.notices.view') ? $this->notices($user) : null,
             'maintenance' => $can('rental.assets.view') ? $this->maintenance($ids) : null,
             'approvals' => ($can('core.approvals.decide') || $can('core.expenses.approve') || $can('construction.materials.manage') || $can('construction.budget.approve'))
@@ -84,7 +85,7 @@ class DashboardService
             'documents' => $can('core.vault.view') ? VaultDocument::attentionFor($user) : null,
             'lowStock' => $can('core.inventory.manage') ? $this->lowStock($user) : null,
             'defaulters' => $can('rental.due.view') ? $this->defaulters($ids) : null,
-            'expiring' => $can('rental.leases.view') ? $this->expiringLeases($ids) : null,
+            'expiring' => $can('rental.leases.view') ? $this->expiringLeases($ids, $user) : null,
             'buildings' => $buildings->map(fn ($b) => [
                 'id' => $b->id,
                 'name' => $b->name,
@@ -170,9 +171,9 @@ class DashboardService
     }
 
     /** @return array{active: int, overdue: int, urgent: int, list: list<array<string, mixed>>} */
-    private function complaints(Collection $ids): array
+    private function complaints(Collection $ids, User $user): array
     {
-        $active = Complaint::query()->whereIn('building_id', $ids)->whereIn('status', Complaint::ACTIVE);
+        $active = \Modules\Rental\Support\CustomerAccess::constrain(Complaint::query(), $user)->whereIn('building_id', $ids)->whereIn('status', Complaint::ACTIVE);
 
         $list = (clone $active)->with(['building:id,name', 'unit:id,unit_no'])
             ->orderByRaw("priority = 'urgent' desc")->orderBy('due_at')->limit(5)->get()
@@ -268,9 +269,9 @@ class DashboardService
     }
 
     /** @return array{count: int, list: list<array<string, mixed>>} */
-    private function expiringLeases(Collection $ids): array
+    private function expiringLeases(Collection $ids, User $user): array
     {
-        $q = Lease::query()->whereIn('building_id', $ids)->where('status', 'active')
+        $q = \Modules\Rental\Support\CustomerAccess::constrain(Lease::query(), $user)->whereIn('building_id', $ids)->where('status', 'active')
             ->whereDate('end_date', '>=', today()->toDateString())
             ->whereDate('end_date', '<=', today()->addDays(60)->toDateString());
 
