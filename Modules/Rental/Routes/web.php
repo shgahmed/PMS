@@ -64,6 +64,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
     // A tenant's papers (NID copy, photo, agreement ...)
     Route::middleware('can:rental.tenants.view')->group(function () {
         Route::get('tenants/{tenant}/documents', [TenantDocumentController::class, 'index'])->name('tenants.documents.index');
+        Route::get('tenants/{tenant}/documents/download', [TenantDocumentController::class, 'download'])->name('tenants.documents.download');
         Route::get('tenants/{tenant}/documents/{document}/file', [TenantDocumentController::class, 'file'])->name('tenants.documents.file');
     });
     Route::middleware('can:rental.tenants.manage')->group(function () {
@@ -82,7 +83,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         Route::put('leases/{lease}/terms', [LeaseController::class, 'updateTerms'])->name('leases.terms');
         Route::get('leases/{lease}/move-out', [LeaseController::class, 'moveOut'])->name('leases.move-out');
         Route::post('leases/{lease}/settle', [LeaseController::class, 'settle'])->name('leases.settle');
-        Route::resource('leases', LeaseController::class)->only(['create', 'store']);
+        Route::resource('leases', LeaseController::class)->only(['create', 'store', 'update', 'destroy']);
         Route::post('leases/{lease}/activate', [LeaseController::class, 'activate'])->name('leases.activate');
         Route::post('leases/{lease}/terminate', [LeaseController::class, 'terminate'])->name('leases.terminate');
         Route::post('leases/{lease}/deposits', [LeaseController::class, 'storeDeposit'])->name('leases.deposits.store');
@@ -98,16 +99,24 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
     Route::middleware('can:rental.bills.generate')->group(function () {
         Route::get('bills/generate', [BillController::class, 'create'])->name('bills.create');
         Route::post('bills/generate', [BillController::class, 'store'])->name('bills.store');
+        Route::post('bills/generate-monthly', [BillController::class, 'generateMonthly'])->name('bills.generate-monthly');
         Route::post('bills/issue-all', [BillController::class, 'issueAll'])->name('bills.issue-all');
+        Route::post('bills/convert', [BillController::class, 'convert'])->name('bills.convert');
         Route::put('bills/{bill}', [BillController::class, 'update'])->name('bills.update');
         Route::post('bills/{bill}/issue', [BillController::class, 'issue'])->name('bills.issue');
         Route::post('bills/{bill}/cancel', [BillController::class, 'cancel'])->name('bills.cancel');
+        Route::post('bills/{bill}/pay-request', [BillController::class, 'requestPay'])->name('bills.pay-request');
         Route::delete('bills/{bill}', [BillController::class, 'destroy'])->name('bills.destroy');
     });
     Route::middleware('can:rental.bills.view')->group(function () {
         Route::get('bills', [BillController::class, 'index'])->name('bills.index');
-        Route::get('bills/{bill}', [BillController::class, 'show'])->name('bills.show');
     });
+    Route::middleware('can:rental.invoices.view')->group(function () {
+        Route::get('invoices', [BillController::class, 'invoices'])->name('invoices.index');
+        Route::get('invoices/pdf', [BillController::class, 'invoicesPdf'])->name('invoices.pdf');
+    });
+    Route::get('bills/{bill}/pdf', [BillController::class, 'pdf'])->name('bills.pdf');
+    Route::get('bills/{bill}', [BillController::class, 'show'])->name('bills.show');
     Route::middleware('can:rental.bills.pay')->group(function () {
         Route::post('bills/{bill}/pay', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'pay'])->name('bills.pay');
         Route::get('bills/{bill}/pay/return', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'payReturn'])->name('bills.pay.return');
@@ -117,6 +126,15 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
     Route::middleware('can:rental.payments.receive')->group(function () {
         Route::get('payments/create', [PaymentController::class, 'create'])->name('payments.create');
         Route::post('payments', [PaymentController::class, 'store'])->name('payments.store');
+    });
+    // A customer pays their own bills (the controller checks it is a customer login).
+    Route::middleware('can:rental.payments.make_payment')->group(function () {
+        Route::get('payments/make', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'create'])->name('payments.make');
+        Route::post('payments/make', [\Modules\Rental\Http\Controllers\CustomerPayController::class, 'store'])->middleware('throttle:10,1')->name('payments.make.store');
+    });
+    Route::middleware('can:rental.payments.receive')->group(function () {
+        Route::post('payments/{payment}/approve', [PaymentController::class, 'approve'])->name('payments.approve');
+        Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
     });
     Route::post('payments/{payment}/reverse', [PaymentController::class, 'reverse'])
         ->middleware('can:rental.payments.reverse')->name('payments.reverse');
@@ -154,6 +172,8 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         Route::middleware('can:rental.checklist.fill')->group(function () {
             Route::post('tasks/{task}/complete', [ChecklistController::class, 'complete'])->name('complete');
             Route::post('tasks/{task}/skip', [ChecklistController::class, 'skip'])->name('skip');
+            Route::post('save', [ChecklistController::class, 'save'])->name('save');
+            Route::post('update', [ChecklistController::class, 'update'])->name('update');
         });
         Route::middleware('can:rental.checklist.view')->group(function () {
             Route::get('/', [ChecklistController::class, 'index'])->name('index');
@@ -162,9 +182,23 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
     });
 
     // Equipment register and planned maintenance (Sprint 2.5)
+    Route::get('assets/export', [\Modules\Rental\Http\Controllers\AssetImportController::class, 'export'])->name('assets.export');
+    Route::middleware('can:rental.assets.view')->group(function () {
+        Route::get('assets/register', [AssetController::class, 'register'])->name('assets.register');
+        Route::get('assets/register/pdf', [AssetController::class, 'registerPdf'])->name('assets.register.pdf');
+    });
+    Route::prefix('assets/import')->name('assets.import.')->group(function () {
+        Route::get('/', [\Modules\Rental\Http\Controllers\AssetImportController::class, 'show'])->name('show');
+        Route::get('template', [\Modules\Rental\Http\Controllers\AssetImportController::class, 'template'])->name('template');
+        Route::post('preview', [\Modules\Rental\Http\Controllers\AssetImportController::class, 'preview'])->name('preview');
+        Route::post('commit', [\Modules\Rental\Http\Controllers\AssetImportController::class, 'commit'])->name('commit');
+    });
     Route::prefix('assets')->name('assets.')->group(function () {
         Route::middleware('can:rental.assets.manage')->group(function () {
             Route::get('create', [AssetController::class, 'create'])->name('create');
+            Route::post('departments', [AssetController::class, 'storeDepartment'])->name('departments.store');
+            Route::post('types', [AssetController::class, 'storeType'])->name('types.store');
+            Route::post('vendors', [AssetController::class, 'storeVendor'])->name('vendors.store');
             Route::post('/', [AssetController::class, 'store'])->name('store');
             Route::get('{asset}/edit', [AssetController::class, 'edit'])->name('edit')->whereNumber('asset');
             Route::put('{asset}', [AssetController::class, 'update'])->name('update')->whereNumber('asset');
@@ -199,7 +233,6 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('rental')->name('rental.'
         });
         Route::middleware('can:rental.complaints.manage')->group(function () {
             Route::post('{complaint}/assign', [ComplaintController::class, 'assign'])->name('assign');
-            Route::post('{complaint}/reopen', [ComplaintController::class, 'reopen'])->name('reopen');
             Route::post('{complaint}/cancel', [ComplaintController::class, 'cancel'])->name('cancel');
         });
     });

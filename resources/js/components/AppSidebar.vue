@@ -6,7 +6,6 @@ import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/vue3';
 import {
     AlertCircle,
-    Archive,
     Banknote,
     BarChart3,
     BookOpen,
@@ -44,8 +43,6 @@ import {
     Scale,
     Settings2,
     ShieldCheck,
-    ScrollText,
-    Stamp,
     Truck,
     UserCog,
     Users,
@@ -68,13 +65,14 @@ const items = (defs: Def[]): NavItem[] =>
         .filter(([, , , permission]) => permission === '*' || permission.split('|').some((p) => p === 'approval_person' ? isApprovalPerson() : can(p)))
         .map(([key, href, icon]) => ({ title: t(`nav.${key}`), href, icon }));
 
-type NavGroup = { key: string; label: string; icon: LucideIcon; items: NavItem[] };
+type NavGroup = { key: string; label: string; icon: LucideIcon; items: NavItem[]; direct?: boolean };
 
 const groups = computed(() => {
     const list: NavGroup[] = [];
-    const add = (key: string, icon: LucideIcon, defs: Def[]) => {
+    /** `direct` shows the single item as a plain link without a sub menu */
+    const add = (key: string, icon: LucideIcon, defs: Def[], direct = false) => {
         const children = items(defs);
-        if (children.length) list.push({ key, label: t(`nav.groups.${key}`), icon, items: children });
+        if (children.length) list.push({ key, label: t(`nav.groups.${key}`), icon, items: children, direct });
     };
 
     add('portfolio', Landmark, [
@@ -93,6 +91,7 @@ const groups = computed(() => {
             ['rental.leases', '/rental/leases', FileText, 'rental.leases.view'],
             ['rental.renewals', '/rental/leases/renewals', CalendarClock, 'rental.leases.renewals'],
             ['rental.bills', '/rental/bills', Receipt, 'rental.bills.view'],
+            ['rental.invoices', '/rental/invoices', FileText, 'rental.invoices.view'],
             ['rental.payments', '/rental/payments', Wallet, 'rental.payments.view'],
             ['rental.due', '/rental/due', AlertCircle, 'rental.due.view'],
             ['rental.messages', '/rental/messages', MessageSquareText, 'rental.messages.view'],
@@ -124,17 +123,8 @@ const groups = computed(() => {
         ['core.contracts', '/contracts', FileSignature, 'core.vendors.manage'],
     ]);
 
-    add('documents', FolderOpen, [
-        ['core.documents', '/documents', LayoutGrid, 'core.vault.view|core.documents.manage'],
-        ['core.vault', '/vault', Archive, 'core.vault.view'],
-        ['core.docs_renewal', '/vault?state=attention', CalendarClock, 'core.vault.view'],
-        ['core.docs_property', '/vault?group=property', Building2, 'core.vault.view'],
-        ['core.docs_government', '/vault?group=government', Stamp, 'core.vault.view'],
-        ['core.docs_amc', '/vault?group=amc', ShieldCheck, 'core.vault.view'],
-        ['core.docs_agreements', '/vault?group=agreements', ScrollText, 'core.vault.view'],
-        ['core.contracts', '/contracts', FileSignature, 'core.vendors.manage'],
-        ...(hasModule('rental') ? ([['rental.tenants', '/rental/tenants', Users, 'rental.tenants.view']] as Def[]) : []),
-    ]);
+    // One page for every document: its filters replace the old sub menus.
+    add('documents', FolderOpen, [['groups.documents', can('core.vault.view') ? '/vault' : '/documents', FolderOpen, 'core.vault.view|core.documents.manage']], true);
 
     add('resources', Package, [
         ['core.inventory', '/inventory', Package, 'core.inventory.manage|core.inventory.receive|core.inventory.issue|core.inventory.count|core.purchasing.manage'],
@@ -177,13 +167,12 @@ const topItems = computed<NavItem[]>(() => [{ title: t('nav.dashboard'), href: '
 
 <template>
     <Sidebar collapsible="icon" variant="floating" class="border-none">
-        <SidebarHeader class="relative overflow-hidden border-b border-[#9b1c2e]/10 bg-gradient-to-br from-[#9b1c2e]/[0.07] via-white to-white px-3 py-3.5">
-            <div class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#9b1c2e] via-[#c43a4f] to-[#9b1c2e]/40" />
+        <SidebarHeader class="relative overflow-hidden border-b border-white/10 px-3 py-3.5">
             <SidebarMenu>
                 <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child class="rounded-xl hover:bg-[#9b1c2e]/8">
+                    <SidebarMenuButton size="lg" as-child class="rounded-xl hover:bg-white/10">
                         <Link :href="route('dashboard')">
-                            <AppLogo />
+                            <AppLogo inverted />
                         </Link>
                     </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -192,7 +181,16 @@ const topItems = computed<NavItem[]>(() => [{ title: t('nav.dashboard'), href: '
 
         <SidebarContent class="px-1.5 py-3">
             <NavMain :items="topItems" class="mt-1" />
-            <NavMain v-for="group in groups" :key="group.key" :label="group.label" :icon="group.icon" :items="group.items" collapsible class="mt-1" />
+            <NavMain
+                v-for="group in groups"
+                :key="group.key"
+                :group-key="group.key"
+                :label="group.label"
+                :icon="group.icon"
+                :items="group.items"
+                :collapsible="!group.direct"
+                class="mt-1"
+            />
         </SidebarContent>
     </Sidebar>
     <slot />

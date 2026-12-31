@@ -28,7 +28,7 @@ class ButtonPermissions
         // Properties, buildings, units, tenants
         $add(['core.properties.edit', 'core.properties.update'], 'core.properties.edit', ['core.properties.manage']);
         $add(['core.properties.destroy'], 'core.properties.delete', ['core.properties.manage']);
-        $add(['core.properties.documents.file'], 'core.properties.document_download', ['core.properties.view']);
+        $add(['core.properties.documents.file', 'core.properties.documents.download'], 'core.properties.document_download', ['core.properties.view']);
 
         $add(['rental.buildings.create', 'rental.buildings.store'], 'rental.buildings.add', ['rental.buildings.manage', 'core.properties.add_building']);
         $add(['rental.buildings.edit', 'rental.buildings.update'], 'rental.buildings.edit', ['rental.buildings.manage']);
@@ -52,6 +52,8 @@ class ButtonPermissions
 
         // Leases
         $add(['rental.leases.create', 'rental.leases.store'], 'rental.leases.add', ['rental.leases.manage']);
+        $add(['rental.leases.update'], 'rental.leases.edit', ['rental.leases.manage']);
+        $add(['rental.leases.destroy'], 'rental.leases.delete', ['rental.leases.manage']);
         $add(['rental.leases.renewals'], 'rental.leases.renewals', ['rental.leases.view']);
         $add(['rental.leases.activate'], 'rental.leases.activate', ['rental.leases.manage']);
         $add(['rental.leases.terminate'], 'rental.leases.terminate', ['rental.leases.manage']);
@@ -64,14 +66,20 @@ class ButtonPermissions
         $add(['rental.leases.deposits.store'], 'rental.leases.add_deposit', ['rental.leases.manage']);
 
         // Bills, payments, income, notices, messages
-        $add(['rental.bills.create', 'rental.bills.store'], 'rental.bills.generate_drafts', ['rental.bills.generate']);
+        $add(['rental.bills.create', 'rental.bills.store'], 'rental.bills.generate_bills', ['rental.bills.generate']);
+        $add(['rental.bills.generate-monthly'], 'rental.bills.generate_drafts', ['rental.bills.generate']);
         $add(['rental.bills.issue-all'], 'rental.bills.issue_all', ['rental.bills.generate']);
         $add(['rental.bills.issue'], 'rental.bills.issue', ['rental.bills.generate']);
+        $add(['rental.bills.convert'], 'rental.bills.convert_to_invoices', ['rental.bills.generate']);
         $add(['rental.bills.update'], 'rental.bills.edit', ['rental.bills.generate']);
         $add(['rental.bills.utilities'], 'rental.bills.refresh_meters', ['rental.bills.generate']);
         $add(['rental.bills.destroy'], 'rental.bills.discard', ['rental.bills.generate']);
         $add(['rental.bills.cancel'], 'rental.bills.cancel', ['rental.bills.generate']);
         $add(['rental.bills.pay'], 'rental.bills.pay', ['rental.bills.pay']);
+        $add(['rental.payments.make', 'rental.payments.make.store'], 'rental.payments.make_payment', ['rental.bills.pay']);
+        $add(['rental.payments.approve'], 'rental.payments.approve_customer_payment', ['rental.payments.receive']);
+        $add(['rental.payments.reject'], 'rental.payments.reject_customer_payment', ['rental.payments.receive']);
+        $add(['rental.bills.pay-request'], 'rental.bills.generate_drafts', ['rental.bills.generate']);
         $add(['rental.income.store'], 'rental.income.add', ['rental.income.manage']);
         $add(['rental.income.destroy'], 'rental.income.delete', ['rental.income.manage']);
         $add(['rental.notices.create', 'rental.notices.store'], 'rental.notices.add', ['rental.notices.manage']);
@@ -82,6 +90,9 @@ class ButtonPermissions
 
         // Assets, checklist, complaints, meters
         $add(['rental.assets.create', 'rental.assets.store'], 'rental.assets.add', ['rental.assets.manage']);
+        $add(['rental.assets.departments.store'], 'rental.assets.add_department', ['rental.assets.manage', 'rental.assets.add']);
+        $add(['rental.assets.types.store'], 'rental.assets.add_type', ['rental.assets.manage', 'rental.assets.add']);
+        $add(['rental.assets.vendors.store'], 'rental.assets.add_vendor', ['rental.assets.manage', 'rental.assets.add']);
         $add(['rental.assets.edit', 'rental.assets.update'], 'rental.assets.edit', ['rental.assets.manage']);
         $add(['rental.assets.destroy'], 'rental.assets.delete', ['rental.assets.manage']);
         $add(['rental.assets.schedules.store'], 'rental.assets.add_schedule', ['rental.assets.manage']);
@@ -178,6 +189,8 @@ class ButtonPermissions
 
         // Staff and payroll
         $add(['core.staff.create', 'core.staff.store'], 'core.staff.add', ['core.staff.manage']);
+        $add(['core.staff.export'], 'core.staff.export', ['core.staff.manage']);
+        $add(['core.staff.import.show', 'core.staff.import.template', 'core.staff.import.preview', 'core.staff.import.commit'], 'core.staff.import', ['core.staff.manage']);
         $add(['core.staff.edit', 'core.staff.update'], 'core.staff.edit', ['core.staff.manage']);
         $add(['core.staff.destroy'], 'core.staff.delete', ['core.staff.manage']);
         $add(['core.staff.attendance.save'], 'core.staff.save_attendance', ['core.staff.manage']);
@@ -224,7 +237,7 @@ class ButtonPermissions
         $add(['core.reports.export'], 'core.reports.export', ['core.reports.view']);
         // Administration
         $add(['admin.users.store'], 'core.users.add', ['core.users.manage']);
-        $add(['admin.users.update', 'admin.users.details'], 'core.users.edit', ['core.users.manage']);
+        $add(['admin.users.update', 'admin.users.details', 'admin.users.category'], 'core.users.edit', ['core.users.manage']);
         $add(['admin.users.permissions', 'admin.users.permissions.update'], 'core.users.permissions', ['core.users.manage']);
         $add(['admin.roles.store'], 'core.roles.add', ['core.roles.manage']);
         $add(['admin.roles.update'], 'core.roles.edit', ['core.roles.manage']);
@@ -346,7 +359,7 @@ class ButtonPermissions
             return null;
         }
 
-        if ($name === 'attachments.store' || $name === 'attachments.file') {
+        if (in_array($name, ['attachments.store', 'attachments.file', 'attachments.download'], true)) {
             $owner = (string) $request->route('owner');
             $prefix = match ($owner) {
                 'property' => 'core.properties',
@@ -388,8 +401,8 @@ class ButtonPermissions
                 $target = \App\Models\User::query()->find($target);
             }
             if ($target instanceof \App\Models\User) {
-                $roles = array_map('strval', (array) $request->input('roles', []));
                 $current = $target->getRoleNames()->map(fn ($r) => (string) $r)->all();
+                $roles = $request->has('roles') ? array_map('strval', (array) $request->input('roles', [])) : $current;
                 sort($roles);
                 sort($current);
                 $rolesChanged = $roles !== $current;

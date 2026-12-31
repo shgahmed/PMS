@@ -36,7 +36,17 @@ class Alert extends Notification
     {
         return [
             'kind' => $this->kind, 'level' => $this->level, 'params' => $this->params,
-            'url' => $this->url, 'key' => $this->key, 'building_id' => $this->buildingId,
+            'url' => $this->storedUrl(), 'key' => $this->key, 'building_id' => $this->buildingId,
         ];
+    }
+
+    /** Keep only the path of our own links, so an alert made on one host (LAN or NAT) opens on the other. */
+    private function storedUrl(): ?string
+    {
+        $root = rtrim(url('/'), '/').'/';
+
+        return $this->url !== null && str_starts_with($this->url, $root)
+            ? '/'.ltrim(substr($this->url, strlen($root)), '/')
+            : $this->url;
     }
 }

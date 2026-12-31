@@ -40,6 +40,7 @@ const props = defineProps<{
         lines: { kind: string; description: string; amount: number }[];
     } | null;
     canSettle: boolean;
+    advanceBill: { id: number; bill_no: string | null; total: string; balance: string; status: string } | null;
 }>();
 
 const { t } = useI18n();
@@ -189,6 +190,12 @@ const terms = computed(() => [
                         <span class="font-medium">{{ x.value }}</span>
                     </div>
                     <p v-if="l.termination_reason" class="md:col-span-2">{{ t('leases.reason') }}: {{ l.termination_reason }}</p>
+                    <p v-if="advanceBill" class="md:col-span-2 flex justify-between border-b py-1">
+                        <span class="text-muted-foreground">{{ t('bills.advance') }}</span>
+                        <Link :href="route('rental.bills.show', advanceBill.id)" class="font-medium underline">
+                            {{ advanceBill.bill_no ?? t('enums.bill_status.draft') }} · {{ money(advanceBill.total) }} · {{ t(`enums.bill_status.${advanceBill.status}`) }}
+                        </Link>
+                    </p>
                 </CardContent>
                 <form
                     v-if="can('rental.leases.correct_terms') && termsEditable"

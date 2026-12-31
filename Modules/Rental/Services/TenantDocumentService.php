@@ -77,6 +77,18 @@ class TenantDocumentService
         Storage::disk('local')->delete($path);
     }
 
+    public function mayDownload(User $user): bool
+    {
+        return $user->can('rental.tenants.kyc_documents') && $user->can('rental.tenants.kyc_download');
+    }
+
+    /** Papers of several tenants for the tenant list, grouped by tenant. Refused files stay out. */
+    public function forTenants(iterable $tenantIds): \Illuminate\Support\Collection
+    {
+        return TenantDocument::query()->whereIn('tenant_id', collect($tenantIds)->all())
+            ->where('status', '!=', 'rejected')->orderBy('id')->get()->groupBy('tenant_id');
+    }
+
     /** The file itself, shown in the browser. Callers must have checked who may see it. */
     public function file(TenantDocument $doc): BinaryFileResponse
     {

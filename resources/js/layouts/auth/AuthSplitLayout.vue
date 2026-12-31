@@ -19,8 +19,8 @@ defineProps<{
                     <img src="/images/logo-ep.jpg" alt="Elegant Properties" class="h-full w-full object-cover" />
                 </div>
                 <div class="leading-tight">
-                    <div>{{ $t('app.company') }}</div>
-                    <div class="text-xs font-normal text-white/70">{{ $t('app.tagline') }}</div>
+                    <div class="text-lg font-black uppercase tracking-[0.28em] text-white">{{ $t('app.tagline') }}</div>
+                    <div class="text-xs font-semibold text-white/80">{{ $t('app.company') }}</div>
                 </div>
             </Link>
             <div v-if="quote" class="relative z-20 mt-auto">

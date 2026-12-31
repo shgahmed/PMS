@@ -19,6 +19,7 @@ const props = defineProps<{
         floor: string | null;
         category: string;
         type: string;
+        type_label?: string;
         business_use: string | null;
         size_sqft: string | number | null;
         bedrooms: number | null;
@@ -64,7 +65,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                 <div>
                     <h1 class="text-2xl font-semibold">{{ unit.unit_no }} <span class="text-base font-normal text-muted-foreground">· {{ unit.building }}</span></h1>
                     <p class="text-sm text-muted-foreground">
-                        {{ unit.floor ?? '—' }} · {{ t(`enums.building_type.${unit.category}`) }} · {{ t(`enums.unit_type.${unit.type}`) }} · {{ t(`enums.unit_status.${unit.status}`) }}
+                        {{ unit.floor ?? '—' }} · {{ t(`enums.building_type.${unit.category}`) }} · {{ unit.type_label || t(`enums.unit_type.${unit.type}`) }} · {{ t(`enums.unit_status.${unit.status}`) }}
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">

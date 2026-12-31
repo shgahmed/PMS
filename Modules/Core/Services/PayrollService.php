@@ -382,6 +382,8 @@ class PayrollService
             'leave_days' => $leave,
             'unmarked_days' => $unmarked,
             'earned' => Money::fmt($earned),
+            'adjustment' => Money::fmt(Money::cents($staff->pay_adjustment ?? 0)),
+            'staff_deduction' => Money::fmt(Money::cents($staff->pay_deduction ?? 0)),
             'bonus' => $keep ? $line->bonus : '0.00',
             'other_deduction' => $keep ? $line->other_deduction : '0.00',
             'note' => $keep ? $line->note : null,
@@ -391,11 +393,11 @@ class PayrollService
         $this->settle($line);
     }
 
-    /** Net = earned + bonus - deductions; the advance deduction never takes more than the person would receive. */
+    /** Net = earned + adjustment + bonus - deductions; the advance deduction never takes more than the person would receive. */
     private function settle(PayrollLine $line): void
     {
-        $gross = Money::cents($line->earned) + Money::cents($line->bonus);
-        $other = Money::cents($line->other_deduction);
+        $gross = Money::cents($line->earned) + Money::cents($line->adjustment ?? 0) + Money::cents($line->bonus);
+        $other = Money::cents($line->other_deduction) + Money::cents($line->staff_deduction ?? 0);
         $advance = min(Money::cents($line->advance_deduction), max(0, $gross - $other));
 
         $line->advance_deduction = Money::fmt($advance);

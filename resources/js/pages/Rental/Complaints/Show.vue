@@ -41,7 +41,7 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
 const catName = (x: { name: string; name_bn: string | null }) => (locale.value === 'bn' && x.name_bn ? x.name_bn : x.name);
 const pageErrors = computed(() => Object.entries((page.props.errors ?? {}) as Record<string, string>).filter(([k]) => ['status', 'assigned_to'].includes(k)).map(([, m]) => m));
 
-const mode = ref<'assign' | 'resolve' | 'reopen' | 'cancel' | null>(null);
+const mode = ref<'assign' | 'resolve' | 'cancel' | null>(null);
 const close = () => (mode.value = null);
 
 const assignForm = useForm({ assigned_to: '' as number | string });
@@ -63,7 +63,7 @@ const hasCost = computed(() => Number(resolveForm.cost) > 0);
 
 const reasonForm = useForm({ reason: '' });
 const submitReason = () =>
-    reasonForm.post(route(mode.value === 'reopen' ? 'rental.complaints.reopen' : 'rental.complaints.cancel', c.value.id), {
+    reasonForm.post(route('rental.complaints.cancel', c.value.id), {
         preserveScroll: true,
         onSuccess: () => { close(); reasonForm.reset(); },
     });
@@ -93,7 +93,6 @@ const comment = () => commentForm.post(route('rental.complaints.comment', c.valu
                     <Button v-if="can.resolve && canPermission('rental.complaints.resolve')" @click="mode = 'resolve'">{{ t('complaints.resolve') }}</Button>
                     <Button v-if="can.assign && canPermission('rental.complaints.assign')" variant="outline" @click="mode = 'assign'">{{ c.assignee ? t('complaints.reassign') : t('complaints.assign') }}</Button>
                     <Button v-if="can.close && canPermission('rental.complaints.close')" @click="closeTicket">{{ t('complaints.close') }}</Button>
-                    <Button v-if="can.reopen && canPermission('rental.complaints.reopen')" variant="outline" @click="mode = 'reopen'">{{ t('complaints.reopen') }}</Button>
                     <Button v-if="can.cancel && canPermission('rental.complaints.cancel')" variant="destructive" @click="mode = 'cancel'">{{ t('complaints.cancel') }}</Button>
                 </div>
             </div>
@@ -149,11 +148,11 @@ const comment = () => commentForm.post(route('rental.complaints.comment', c.valu
                 </CardContent>
             </Card>
 
-            <!-- reopen / cancel -->
-            <Card v-if="mode === 'reopen' || mode === 'cancel'"><CardContent class="pt-6">
+            <!-- cancel -->
+            <Card v-if="mode === 'cancel'"><CardContent class="pt-6">
                 <form class="flex flex-wrap items-end gap-3" @submit.prevent="submitReason">
                     <FormField :label="t('leases.reason')" for="reason" :error="reasonForm.errors.reason" class="min-w-64 flex-1"><Input id="reason" v-model="reasonForm.reason" required /></FormField>
-                    <Button type="submit" :variant="mode === 'cancel' ? 'destructive' : 'default'" :disabled="reasonForm.processing">{{ mode === 'cancel' ? t('complaints.cancel') : t('complaints.reopen') }}</Button>
+                    <Button type="submit" variant="destructive" :disabled="reasonForm.processing">{{ t('complaints.cancel') }}</Button>
                     <Button type="button" variant="ghost" @click="close">{{ t('common.back') }}</Button>
                 </form>
             </CardContent></Card>

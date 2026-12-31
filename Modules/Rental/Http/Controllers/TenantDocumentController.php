@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\Core\Services\AttachedDocumentService;
 use Modules\Rental\Models\Tenant;
 use Modules\Rental\Models\TenantDocument;
 use Modules\Rental\Services\TenantDocumentService;
@@ -71,9 +72,23 @@ class TenantDocumentController extends Controller
         return back()->with('success', 'Document deleted.');
     }
 
-    public function file(Tenant $tenant, TenantDocument $document): BinaryFileResponse
+    public function file(Request $request, Tenant $tenant, TenantDocument $document, AttachedDocumentService $attachments): BinaryFileResponse
     {
-        return $this->docs->file($this->own($tenant, $document));
+        $document = $this->own($tenant, $document);
+
+        return $request->boolean('download')
+            ? $attachments->download($document->path, $document->original_name, $document->mime)
+            : $this->docs->file($document);
+    }
+
+    /** Everything the tenant list shows for one tenant, in a single zip. Each kind needs its own permission. */
+    public function download(Request $request, Tenant $tenant, AttachedDocumentService $attachments): BinaryFileResponse
+    {
+        $attached = $request->user()->can('rental.tenants.documents') && $request->user()->can('rental.tenants.document_download');
+        $papers = $this->docs->mayDownload($request->user());
+        abort_unless($attached || $papers, 403);
+
+        return $attachments->zip('tenant', $tenant->id, $tenant->name, $papers ? $this->docs->forTenants([$tenant->id])->get($tenant->id, []) : [], $attached);
     }
 
     /** The document must belong to the tenant in the address, so an id cannot be borrowed across tenants. */

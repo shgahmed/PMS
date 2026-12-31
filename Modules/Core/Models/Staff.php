@@ -18,6 +18,8 @@ class Staff extends Model
 
     public const DESIGNATIONS = ['caretaker', 'guard', 'cleaner', 'lift_operator', 'electrician', 'plumber', 'driver', 'manager', 'accountant', 'other'];
 
+    public const DEPARTMENTS = ['administration', 'accounts', 'security', 'housekeeping', 'maintenance', 'operations', 'other'];
+
     public const SALARY_TYPES = ['monthly', 'daily'];
 
     protected $table = 'core_staff';
@@ -26,7 +28,7 @@ class Staff extends Model
 
     protected function casts(): array
     {
-        return ['joined_on' => 'date', 'left_on' => 'date', 'is_active' => 'boolean', 'base_salary' => 'decimal:2'];
+        return ['joined_on' => 'date', 'left_on' => 'date', 'is_active' => 'boolean', 'base_salary' => 'decimal:2', 'pay_adjustment' => 'decimal:2', 'pay_deduction' => 'decimal:2'];
     }
 
     /** Head-office staff (no building) are for owner / GM only; the rest follow building access. */

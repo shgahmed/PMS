@@ -35,7 +35,7 @@ class SettlementService
         $month = $moveOut->format('Y-m');
 
         $estimate = 0;
-        if ($lease->isHolding() && $moveOut->gte($lease->start_date) && ! Bill::where('lease_id', $lease->id)->where('billing_month', $month)->exists()) {
+        if ($lease->isHolding() && $moveOut->gte($lease->start_date) && ! Bill::where('lease_id', $lease->id)->monthly()->where('billing_month', $month)->exists()) {
             $start = $moveOut->copy()->startOfMonth()->max($lease->start_date);
             $days = (int) $start->diffInDays($moveOut) + 1;
             $dim = $moveOut->daysInMonth;

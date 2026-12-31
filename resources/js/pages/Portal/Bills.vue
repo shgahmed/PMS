@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 defineProps<{
     bills: {
-        data: { id: number; bill_no: string; month: string; due_date: string; total: number; paid: number; balance: number; status: string; overdue: boolean; place: string }[];
+        data: { id: number; bill_no: string; month: string; bill_kind?: string; due_date: string; total: number; paid: number; balance: number; status: string; overdue: boolean; place: string }[];
         links: { url: string | null; label: string; active: boolean }[];
     };
 }>();
@@ -27,7 +27,7 @@ const tone = (s: string, overdue: boolean) => (overdue ? 'bg-red-100 text-red-80
             <CardContent class="p-0">
                 <Link v-for="b in bills.data" :key="b.id" :href="route('portal.bills.show', b.id)" class="flex items-center justify-between gap-3 border-b px-4 py-3 last:border-0 hover:bg-muted/40">
                     <div>
-                        <div class="font-medium">{{ b.month }} <span class="text-xs font-normal text-muted-foreground">· {{ b.bill_no }}</span></div>
+                        <div class="font-medium">{{ b.bill_kind === 'advance' ? t('bills.advance') : b.month }} <span class="text-xs font-normal text-muted-foreground">· {{ b.bill_no }}</span></div>
                         <div class="text-xs text-muted-foreground">{{ b.place }} · {{ t('portal.due_on', { date: b.due_date }) }}</div>
                     </div>
                     <div class="text-right">

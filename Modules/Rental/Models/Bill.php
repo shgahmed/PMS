@@ -17,6 +17,10 @@ class Bill extends Model
     /** Statuses in which the bill is collectable. */
     public const OPEN = ['issued', 'partial'];
 
+    public const MONTHLY = 'monthly';
+
+    public const ADVANCE = 'advance';
+
     protected $table = 'rental_bills';
 
     protected $guarded = ['id'];
@@ -72,5 +76,16 @@ class Bill extends Model
     public function isOverdue(): bool
     {
         return in_array($this->status, self::OPEN, true) && $this->due_date->lt(today());
+    }
+
+    public function isAdvance(): bool
+    {
+        return $this->bill_kind === self::ADVANCE;
+    }
+
+    /** Monthly rent bills. Advance bills share the lease and month, so they must be left out of monthly checks. */
+    public function scopeMonthly($query)
+    {
+        return $query->where('bill_kind', '!=', self::ADVANCE);
     }
 }

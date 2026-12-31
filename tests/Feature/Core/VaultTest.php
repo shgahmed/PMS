@@ -260,6 +260,19 @@ class VaultTest extends TestCase
         $this->assertSame('nosniff', $res->headers->get('X-Content-Type-Options'));
         $this->assertStringContainsString('no-store', $res->headers->get('Cache-Control'));
 
+        // the list offers the newest file to view and to download
+        $this->actingAs($this->owner)->post(route('core.vault.version', $doc), ['file' => UploadedFile::fake()->create('newest.pdf', 5, 'application/pdf')])->assertSessionHasNoErrors();
+        $newest = $doc->versions()->firstOrFail();
+        $file = $this->actingAs($this->owner)->get(route('core.vault.index'))->inertiaProps()['documents'][0]['file'];
+        $this->assertSame($newest->id, $file['id']);
+        $this->assertTrue($file['pdf']);
+        $this->assertStringContainsString('inline', $this->get($file['url'])->assertOk()->headers->get('Content-Disposition'));
+        $res = $this->get($file['download_url'])->assertOk();
+        $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('newest.pdf', $res->headers->get('Content-Disposition'));
+        $other = $this->doc($this->b2);
+        $this->actingAs($this->manager)->get(route('core.vault.file', [$other, $other->versions()->first(), 'download' => 1]))->assertNotFound();
+
         $word = $this->doc($this->b1, ['file' => UploadedFile::fake()->create('letter.docx', 5, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')]);
         $res = $this->actingAs($this->owner)->get(route('core.vault.file', [$word, $word->versions()->first()]))->assertOk();
         $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
@@ -367,17 +380,42 @@ class VaultTest extends TestCase
         $this->assertSame('Paid at lift office', $doc->fee_notes);
     }
 
-    public function test_the_documents_hub_opens_for_vault_staff(): void
+    public function test_the_old_documents_address_leads_to_the_vault(): void
     {
-        $this->doc($this->b1, ['category' => 'government', 'title' => 'Holding tax', 'expires_on' => today()->addDays(5)->toDateString()]);
+        $this->actingAs($this->owner)->get(route('core.documents.index'))->assertRedirect(route('core.vault.index'));
+        $this->actingAs($this->staff('guard', $this->b1))->get(route('core.documents.index'))->assertForbidden();
 
-        $this->actingAs($this->owner)->get(route('core.documents.index'))->assertOk()
-            ->assertInertia(fn ($p) => $p->component('Core/Documents/Index')
-                ->where('canVault', true)
-                ->where('attention.expiring', 1)
-                ->has('byGroup.government'));
+        // The older permission alone still opens its shortcuts, and never the vault.
+        $legacy = tap(User::factory()->create(), fn ($u) => $u->givePermissionTo('core.documents.manage'));
+        $this->actingAs($legacy)->get(route('core.documents.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Core/Documents/Index')->where('canContracts', false));
+        $this->actingAs($legacy)->get(route('core.vault.index'))->assertForbidden();
+    }
 
-        $this->actingAs($this->manager)->get(route('core.vault.index', ['group' => 'amc']))->assertOk();
+    public function test_the_list_sums_up_every_group(): void
+    {
+        $this->doc($this->b1, ['category' => 'government', 'title' => 'Holding tax', 'renewal_fee' => 500, 'expires_on' => today()->addDays(5)->toDateString()]);
+        $this->doc($this->b2, ['category' => 'licence', 'title' => 'Licence', 'renewal_fee' => 250]);
+        $this->doc($this->b1, ['category' => 'other', 'title' => 'Misc']);
+        $this->doc($this->b1, ['category' => 'deed', 'title' => 'Secret', 'renewal_fee' => 900, 'confidential' => true]);
+
+        $sum = fn (User $u, array $q = []) => collect($this->actingAs($u)->get(route('core.vault.index', $q))->assertOk()->inertiaProps()['groups'])->keyBy('key');
+
+        $all = $sum($this->owner, ['group' => 'amc', 'state' => 'expired']);
+        $this->assertSame(2, $all['government']['total']);
+        $this->assertSame(1, $all['government']['attention']);
+        $this->assertEquals(750, $all['government']['fees']);
+        $this->assertSame(1, $all['other']['total']);
+        $this->assertSame(0, $all['amc']['total']);
+
+        $this->assertEquals(500, $sum($this->owner, ['building_id' => $this->b1->id])['government']['fees']);
+
+        $mine = $sum($this->manager);
+        $this->assertSame(1, $mine['government']['total']);
+        $this->assertSame(0, $mine['property']['total']);
+
+        $other = $this->actingAs($this->owner)->get(route('core.vault.index', ['group' => 'other']))->assertOk()->inertiaProps();
+        $this->assertSame(['Misc'], array_column($other['documents'], 'title'));
     }
 
     public function test_a_confidential_paper_is_never_counted_for_the_buildings_people(): void

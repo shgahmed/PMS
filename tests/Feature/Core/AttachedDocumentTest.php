@@ -13,6 +13,7 @@ use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\Property;
 use Modules\Core\Models\PropertyDocument;
+use Modules\Core\Models\UserPermissionOverride;
 use Modules\Rental\Models\Floor;
 use Modules\Rental\Models\Tenant;
 use Modules\Rental\Models\Unit;
@@ -115,6 +116,49 @@ class AttachedDocumentTest extends TestCase
         $this->actingAs($this->owner)->post(route('attachments.store', ['owner' => 'building', 'id' => $building->id]), $this->upload('noc', 'noc.pdf'))
             ->assertSessionHasNoErrors();
         $this->assertSame(2, PropertyDocument::query()->where('property_id', $building->property_id)->count());
+    }
+
+    public function test_building_list_offers_preview_and_download_of_documents(): void
+    {
+        $building = $this->building();
+        $empty = Building::create([
+            'org_id' => Organization::current()->id, 'code' => 'DOC-E', 'name' => 'Empty building',
+            'type' => 'residential', 'ownership_type' => 'own', 'lifecycle_status' => 'operational',
+        ]);
+        $this->actingAs($this->owner)->post(route('attachments.store', ['owner' => 'building', 'id' => $building->id]), [
+            'documents' => [
+                ['type' => 'drawing', 'file' => UploadedFile::fake()->createWithContent('plan.pdf', "%PDF-1.4\nfirst")],
+                ['type' => 'noc', 'file' => UploadedFile::fake()->createWithContent('noc.pdf', "%PDF-1.4\nsecond")],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $rows = collect($this->actingAs($this->owner)->get(route('rental.buildings.index'))->assertOk()->inertiaProps()['buildings']);
+        $row = $rows->firstWhere('id', $building->id);
+        $this->assertSame(['plan.pdf', 'noc.pdf'], array_column($row['documents'], 'name'));
+        $this->assertTrue($row['documents'][0]['pdf']);
+        $this->assertSame([], $rows->firstWhere('id', $empty->id)['documents']);
+        $this->assertNull($rows->firstWhere('id', $empty->id)['documents_zip_url']);
+
+        $preview = $this->actingAs($this->owner)->get($row['documents'][0]['url'])->assertOk();
+        $this->assertStringStartsWith('inline;', $preview->headers->get('Content-Disposition'));
+        $this->actingAs($this->owner)->get($row['documents'][0]['download_url'])->assertOk()->assertDownload('plan.pdf');
+
+        $all = $this->actingAs($this->owner)->get($row['documents_zip_url'])->assertOk()->assertDownload('DOC-B-documents.zip');
+        $bytes = file_get_contents($all->baseResponse->getFile()->getPathname());
+        $this->assertStringContainsString('first', $bytes);
+        $this->assertStringContainsString('second', $bytes);
+        $this->actingAs($this->owner)->get(route('attachments.download', ['owner' => 'building', 'id' => $empty->id]))->assertNotFound();
+
+        $viewer = tap(User::factory()->create(), fn ($u) => $u->assignRole('accountant'));
+        $viewer->givePermissionTo('rental.buildings.view');
+        $this->actingAs($viewer->fresh())->get($row['documents_zip_url'])->assertNotFound();
+
+        $viewer->buildings()->attach($building->id);
+        $this->actingAs($viewer->fresh())->get($row['documents_zip_url'])->assertOk();
+
+        $viewer->permissionOverrides()->create(['permission' => 'rental.buildings.document_download', 'effect' => UserPermissionOverride::DENY]);
+        $this->actingAs($viewer->fresh())->get($row['documents_zip_url'])->assertForbidden();
+        $this->actingAs($viewer->fresh())->get($row['documents'][0]['download_url'])->assertForbidden();
     }
 
     public function test_unit_documents_can_be_saved_and_downloaded(): void

@@ -16,6 +16,7 @@ class PaymentPoster implements LedgerPoster
     public const RECEIVED_IN = [
         'cash' => 'cash', 'bkash' => 'mobile', 'nagad' => 'mobile', 'rocket' => 'mobile',
         'bank' => 'bank', 'cheque' => 'bank', 'card' => 'bank', 'online' => 'bank', 'deposit' => 'deposits',
+        'held' => 'deposits',
     ];
 
     public function entry(Model $record): ?array
@@ -29,7 +30,7 @@ class PaymentPoster implements LedgerPoster
 
         return [
             'date' => $p->date->toDateString(),
-            'memo' => "Receipt {$p->receipt_no}".($p->method === 'deposit' ? ' (from security deposit)' : ''),
+            'memo' => "Receipt {$p->receipt_no}".(in_array($p->method, ['deposit', 'held'], true) ? ' (from security deposit)' : ''),
             'lines' => [
                 ['account' => self::RECEIVED_IN[$p->method] ?? 'cash', 'debit' => $cents, 'building_id' => $p->building_id],
                 ['account' => 'advances', 'credit' => $cents, 'building_id' => $p->building_id],

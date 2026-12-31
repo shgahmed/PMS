@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePermission } from '@/composables/usePermission';
 const { can } = usePermission();
+import DocumentQuickActions, { type QuickDocument } from '@/components/DocumentQuickActions.vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,6 +23,7 @@ interface Version {
     by: string | null;
     at: string;
     opens: boolean;
+    file: QuickDocument;
 }
 
 const props = defineProps<{
@@ -52,8 +54,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
-    { title: t('docs.title'), href: '/documents' },
-    { title: t('vault.title'), href: '/vault' },
+    { title: t('nav.groups.documents'), href: '/vault' },
     { title: props.document.title, href: '#' },
 ]);
 
@@ -155,9 +156,7 @@ const left = computed(() => {
                                 <div class="truncate text-xs text-muted-foreground">{{ kb(v.size) }} · {{ v.at }} · {{ v.by ?? '—' }}<template v-if="v.note"> · {{ v.note }}</template></div>
                             </div>
                         </div>
-                        <Button v-if="can('core.vault.download')" as-child size="sm" variant="outline">
-                            <a :href="route('core.vault.file', [document.id, v.id])" target="_blank" rel="noopener">{{ v.opens ? t('common.view') : t('vault.download') }}</a>
-                        </Button>
+                        <DocumentQuickActions v-if="can('core.vault.download')" :title="`${document.title} · v${v.version_no}`" :documents="[v.file]" :can-download="true" />
                     </div>
                 </CardContent>
             </Card>

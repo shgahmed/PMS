@@ -35,7 +35,30 @@ class XlsxWriter
     private const S_NOTE = 11;
 
     /**
-     * @param  list<array{name: string, title: string, note?: ?string, columns: list<array{key: string, label: string, type: string}>, rows: list<array<string, mixed>>, totals?: ?array<string, mixed>}>  $sheets
+     * A plain workbook whose first row is the column names, ready to fill in Excel and import again.
+     *
+     * @param  list<string>  $headers
+     * @param  list<list<mixed>>  $rows
+     */
+    public function table(string $sheet, array $headers, array $rows): string
+    {
+        $columns = array_map(fn ($h) => ['key' => $h, 'label' => $h, 'type' => 'text'], $headers);
+        $mapped = [];
+        foreach ($rows as $row) {
+            $mapped[] = array_combine($headers, array_pad(array_values($row), count($headers), ''));
+        }
+
+        return $this->build([[
+            'name' => $sheet,
+            'title' => '',
+            'plain' => true,
+            'columns' => $columns,
+            'rows' => $mapped,
+        ]]);
+    }
+
+    /**
+     * @param  list<array{name: string, title: string, note?: ?string, plain?: bool, columns: list<array{key: string, label: string, type: string}>, rows: list<array<string, mixed>>, totals?: ?array<string, mixed>}>  $sheets
      */
     public function build(array $sheets): string
     {
@@ -107,13 +130,15 @@ class XlsxWriter
         $rowsXml = '';
         $r = 1;
 
-        $rowsXml .= '<row r="'.$r.'">'.$this->text('A', $r, (string) $sheet['title'], self::S_TITLE).'</row>';
-        $r++;
-        if (! empty($sheet['note'])) {
-            $rowsXml .= '<row r="'.$r.'">'.$this->text('A', $r, (string) $sheet['note'], self::S_NOTE).'</row>';
+        if (empty($sheet['plain'])) {
+            $rowsXml .= '<row r="'.$r.'">'.$this->text('A', $r, (string) $sheet['title'], self::S_TITLE).'</row>';
             $r++;
+            if (! empty($sheet['note'])) {
+                $rowsXml .= '<row r="'.$r.'">'.$this->text('A', $r, (string) $sheet['note'], self::S_NOTE).'</row>';
+                $r++;
+            }
+            $r++;   // a blank row
         }
-        $r++;   // a blank row
 
         $headRow = $r;
         $cells = '';

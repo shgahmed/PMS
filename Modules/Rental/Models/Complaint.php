@@ -13,9 +13,10 @@ use Modules\Core\Models\Vendor;
 
 /**
  * Maintenance ticket.
- *   open -> assigned -> in_progress -> resolved -> closed        (resolved / closed can be re-opened)
+ *   open -> assigned -> in_progress -> resolved -> closed
  *   open | assigned | in_progress | resolved -> closed
  *   open | assigned | in_progress -> cancelled
+ *   A closed ticket stays closed. A new problem gets a new ticket.
  * "Overdue" (SLA breached) is derived from due_at, never stored.
  */
 class Complaint extends Model
@@ -36,8 +37,8 @@ class Complaint extends Model
         'open' => ['assigned', 'in_progress', 'resolved', 'closed', 'cancelled'],
         'assigned' => ['in_progress', 'resolved', 'closed', 'cancelled'],
         'in_progress' => ['resolved', 'closed', 'cancelled'],
-        'resolved' => ['closed', 'in_progress'],
-        'closed' => ['in_progress'],
+        'resolved' => ['closed'],
+        'closed' => [],
         'cancelled' => [],
     ];
 

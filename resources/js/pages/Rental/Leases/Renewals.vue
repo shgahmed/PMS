@@ -58,9 +58,14 @@ const left = (r: Row) => (r.days_left < 0 ? t('lifecycle.over_n', { n: Math.abs(
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
-            <div>
-                <h1 class="text-2xl font-semibold">{{ t('lifecycle.renewals_title') }} <span class="text-sm text-muted-foreground">({{ rows.length }})</span></h1>
-                <p class="text-sm text-muted-foreground">{{ t('lifecycle.renewals_hint') }}</p>
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h1 class="text-2xl font-semibold">{{ t('lifecycle.renewals_title') }} <span class="text-sm text-muted-foreground">({{ rows.length }})</span></h1>
+                    <p class="text-sm text-muted-foreground">{{ t('lifecycle.renewals_hint') }}</p>
+                </div>
+                <Button v-if="can('rental.leases.renewals')" as-child variant="outline" class="shrink-0">
+                    <Link :href="route('rental.leases.renewals')">{{ t('nav.rental.renewals') }}</Link>
+                </Button>
             </div>
 
             <div class="grid gap-3 md:grid-cols-4">

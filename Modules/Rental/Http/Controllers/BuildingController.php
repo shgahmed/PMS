@@ -41,8 +41,18 @@ class BuildingController
             ->get()
             ->keyBy('building_id');
 
+        $documents = $this->attachments->ofProperties($buildings->pluck('property_id'));
+
         return Inertia::render('Rental/Buildings/Index', [
             'buildings' => $buildings->map(fn (Building $b) => [
+                'documents' => collect($documents->get($b->property_id, []))->map(fn ($doc) => $this->attachments->preview(
+                    $doc,
+                    route('attachments.file', ['owner' => 'building', 'id' => $b->id, 'document' => $doc->id], false),
+                    route('attachments.file', ['owner' => 'building', 'id' => $b->id, 'document' => $doc->id, 'download' => 1], false),
+                ))->values()->all(),
+                'documents_zip_url' => count($documents->get($b->property_id, [])) > 1
+                    ? route('attachments.download', ['owner' => 'building', 'id' => $b->id], false)
+                    : null,
                 'id' => $b->id,
                 'code' => $b->code,
                 'name' => $b->name,
@@ -69,7 +79,39 @@ class BuildingController
             'building' => null,
             'options' => $this->options(),
             'documentTypes' => $this->attachments->types(),
+            'saved' => $this->saved($request),
         ]);
+    }
+
+    /** The list under the add form, with everything needed to edit a building there. */
+    private function saved(Request $request): array
+    {
+        $buildings = $this->visibleBuildings($request)->latest('id')->get();
+        $ids = $buildings->pluck('id');
+        $floors = Floor::query()->whereIn('building_id', $ids)->selectRaw('building_id, count(*) as n')->groupBy('building_id')->pluck('n', 'building_id');
+        $units = Unit::query()->whereIn('building_id', $ids)->selectRaw('building_id, count(*) as n')->groupBy('building_id')->pluck('n', 'building_id');
+        $documents = $this->attachments->ofProperties($buildings->pluck('property_id'));
+
+        return $buildings->map(fn (Building $b) => [
+            'floors_count' => (int) ($floors[$b->id] ?? 0),
+            'units_total' => (int) ($units[$b->id] ?? 0),
+            'documents' => collect($documents->get($b->property_id, []))->map(fn ($doc) => [
+                'id' => $doc->id,
+                'document_type' => $doc->document_type,
+                'original_name' => $doc->original_name,
+                'url' => route('attachments.file', ['owner' => 'building', 'id' => $b->id, 'document' => $doc->id], false),
+            ])->values()->all(),
+        ] + $b->only([
+            'id', 'code', 'name', 'address', 'area', 'type', 'ownership_type',
+            'lifecycle_status', 'notes', 'is_active',
+        ]))->values()->all();
+    }
+
+    private function afterSave(Request $request, RedirectResponse $default, string $message): RedirectResponse
+    {
+        $back = $request->input('return_to') === 'create' ? redirect()->route('rental.buildings.create') : $default;
+
+        return $back->with('success', $message);
     }
 
     public function store(Request $request): RedirectResponse
@@ -103,7 +145,7 @@ class BuildingController
             return $building;
         });
 
-        return redirect()->route('rental.buildings.show', $building)->with('success', 'Building created.');
+        return $this->afterSave($request, redirect()->route('rental.buildings.show', $building), 'Building created.');
     }
 
     public function show(Request $request, Building $building): Response
@@ -159,7 +201,7 @@ class BuildingController
             $this->attachments->store('property', (int) $building->property_id, $documents, $request->user());
         }
 
-        return redirect()->route('rental.buildings.show', $building)->with('success', 'Building updated.');
+        return $this->afterSave($request, redirect()->route('rental.buildings.show', $building), 'Building updated.');
     }
 
     public function destroy(Request $request, Building $building): RedirectResponse
@@ -175,7 +217,7 @@ class BuildingController
             $building->delete();
         });
 
-        return redirect()->route('rental.buildings.index')->with('success', 'Building deleted.');
+        return $this->afterSave($request, redirect()->route('rental.buildings.index'), 'Building deleted.');
     }
 
     public function storeFloor(Request $request, Building $building): RedirectResponse

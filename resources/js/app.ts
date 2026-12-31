@@ -5,6 +5,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import ButtonHoldSummary from './components/ButtonHoldSummary.vue';
 import { initializeTheme } from './composables/useAppearance';
 import { i18n, setI18nLocale } from './i18n';
 
@@ -16,7 +17,9 @@ createInertiaApp({
     setup({ el, App, props, plugin }) {
         setI18nLocale((props.initialPage.props.locale as string) || 'bn');
 
-        createApp({ render: () => h(App, props) })
+        createApp({
+            render: () => h('div', { class: 'contents' }, [h(App, props), h(ButtonHoldSummary)]),
+        })
             .use(plugin)
             .use(ZiggyVue)
             .use(i18n)

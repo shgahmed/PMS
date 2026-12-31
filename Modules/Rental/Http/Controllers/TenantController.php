@@ -20,7 +20,14 @@ class TenantController
     public function __construct(
         private readonly WhatsAppLink $wa,
         private readonly \Modules\Core\Services\AttachedDocumentService $attachments,
+        private readonly \Modules\Rental\Services\TenantDocumentService $papers,
     ) {}
+
+    /** Work started from the list under the add form goes back there. */
+    private function afterSave(Request $request, string $message): RedirectResponse
+    {
+        return redirect()->route($request->input('return_to') === 'create' ? 'rental.tenants.create' : 'rental.tenants.index')->with('success', $message);
+    }
 
     private const FIELDS = [
         'name', 'category', 'business_name', 'business_type', 'authorized_person', 'designation',
@@ -41,8 +48,27 @@ class TenantController
             ->when($request->string('category')->toString(), fn ($q, $c) => $q->where('category', $c))
             ->orderBy('name')
             ->paginate(20)
-            ->withQueryString()
-            ->through(fn (Tenant $t) => $t->only(['id', 'name', 'category', 'business_name', 'phone', 'nid', 'type', 'police_verification_status', 'blacklisted', 'sms_opt_out']) + ['pending_docs' => (int) $t->pending_docs, 'wa' => $this->wa->forTenant($t)]);
+            ->withQueryString();
+
+        $ids = $tenants->getCollection()->pluck('id');
+        $mayPapers = $this->papers->mayDownload($request->user());
+        $attached = ! $request->user()->can('rental.tenants.documents') || ($mayPapers && ! $request->user()->can('rental.tenants.document_download'))
+            ? collect()
+            : $this->attachments->previewsFor('tenant', $ids);
+        $papers = $mayPapers ? $this->papers->forTenants($ids) : collect();
+
+        $tenants->through(function (Tenant $t) use ($attached, $papers) {
+            $documents = $attached->get($t->id, []);
+            foreach ($papers->get($t->id, []) as $doc) {
+                $url = route('rental.tenants.documents.file', [$t->id, $doc->id], false);
+                $documents[] = $this->attachments->previewRow("kyc-{$doc->id}", $doc->original_name, $doc->mime, $doc->type, $url, $url.'?download=1')
+                    + ['label_key' => "enums.doc_type.{$doc->type}"];
+            }
+
+            return $t->only(['id', 'name', 'category', 'business_name', 'phone', 'nid', 'type', 'police_verification_status', 'blacklisted', 'sms_opt_out'])
+                + ['pending_docs' => (int) $t->pending_docs, 'wa' => $this->wa->forTenant($t)]
+                + $this->attachments->listFields($documents, route('rental.tenants.documents.download', $t->id, false));
+        });
 
         return Inertia::render('Rental/Tenants/Index', [
             'tenants' => $tenants,
@@ -91,12 +117,15 @@ class TenantController
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         return Inertia::render('Rental/Tenants/Form', [
             'tenant' => null,
             'options' => $this->options(),
             'documentTypes' => $this->attachments->types(),
+            'saved' => $request->user()->can('rental.tenants.view')
+                ? Tenant::query()->latest('id')->get(['id', 'name', 'business_name', 'phone', 'nid', 'category', 'type', 'police_verification_status'])
+                : null,
         ]);
     }
 
@@ -113,10 +142,10 @@ class TenantController
             return $tenant;
         });
 
-        return redirect()->route('rental.tenants.index')->with('success', 'Tenant created.');
+        return $this->afterSave($request, 'Tenant created.');
     }
 
-    public function edit(Tenant $tenant): Response
+    public function edit(Request $request, Tenant $tenant): Response
     {
         return Inertia::render('Rental/Tenants/Form', [
             'tenant' => $tenant->only(['id', ...self::FIELDS]) + [
@@ -125,6 +154,7 @@ class TenantController
             'options' => $this->options(),
             'documentTypes' => $this->attachments->types(),
             'documents' => $this->attachments->list('tenant', $tenant->id),
+            'returnTo' => $request->query('return_to') === 'create' ? 'create' : null,
         ]);
     }
 
@@ -140,10 +170,10 @@ class TenantController
             $this->attachments->store('tenant', $tenant->id, $documents, $request->user());
         });
 
-        return redirect()->route('rental.tenants.index')->with('success', 'Tenant updated.');
+        return $this->afterSave($request, 'Tenant updated.');
     }
 
-    public function destroy(Tenant $tenant): RedirectResponse
+    public function destroy(Request $request, Tenant $tenant): RedirectResponse
     {
         if (Lease::where('tenant_id', $tenant->id)->whereIn('status', Lease::HOLDING)->exists()) {
             return back()->with('error', 'This tenant has an active lease and cannot be deleted.');
@@ -151,7 +181,7 @@ class TenantController
 
         $tenant->delete();
 
-        return redirect()->route('rental.tenants.index')->with('success', 'Tenant deleted.');
+        return $this->afterSave($request, 'Tenant deleted.');
     }
 
     private function options(): array

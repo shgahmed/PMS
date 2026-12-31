@@ -136,20 +136,28 @@ class ChecklistTest extends TestCase
         $by = $this->caretaker;
 
         $photo = $this->task(['title' => 'Needs photo', 'photo_required' => true]);
-        $this->assertValidationFails(fn () => $this->service()->complete($photo, [], $by), 'photo');
-        $this->service()->complete($photo, [], $by, UploadedFile::fake()->image('a.jpg'));
+        $this->service()->complete($photo, [], $by);
         $this->assertSame('done', $photo->fresh()->status);
-        Storage::disk('local')->assertExists($photo->fresh()->photo_path);
+        $this->assertNull($photo->fresh()->photo_path);
+
+        $withPhoto = $this->task(['title' => 'Optional photo', 'photo_required' => true]);
+        $this->service()->complete($withPhoto, [], $by, UploadedFile::fake()->image('a.jpg'));
+        Storage::disk('local')->assertExists($withPhoto->fresh()->photo_path);
 
         $number = $this->task(['title' => 'Fuel', 'input_type' => 'number']);
-        $this->assertValidationFails(fn () => $this->service()->complete($number, [], $by), 'value_number');
-        $this->service()->complete($number, ['value_number' => 0], $by);   // zero is a real reading
-        $this->assertSame('0.000', $number->fresh()->value_number);
+        $this->service()->complete($number, [], $by);
+        $this->assertSame('done', $number->fresh()->status);
+        $this->assertNull($number->fresh()->value_number);
 
         $passFail = $this->task(['title' => 'Pump', 'input_type' => 'pass_fail']);
         $this->assertValidationFails(fn () => $this->service()->complete($passFail, [], $by), 'pass_fail');
         $this->service()->complete($passFail, ['pass_fail' => false, 'remark' => 'noisy'], $by);
         $this->assertFalse($passFail->fresh()->pass_fail);
+
+        $check = $this->task(['title' => 'Lights', 'input_type' => 'check']);
+        $this->service()->complete($check, ['pass_fail' => false, 'remark' => 'bulb out'], $by);
+        $this->assertFalse($check->fresh()->pass_fail);
+        $this->assertSame('bulb out', $check->fresh()->remark);
 
         $text = $this->task(['title' => 'Notes', 'input_type' => 'text']);
         $this->assertValidationFails(fn () => $this->service()->complete($text, ['value_text' => '  '], $by), 'value_text');
@@ -237,15 +245,28 @@ class ChecklistTest extends TestCase
         $this->actingAs($this->guard)->post("/rental/checklist/tasks/{$task->id}/complete")->assertForbidden();
         $this->actingAs($this->caretaker)->post("/rental/checklist/tasks/{$guardTask->id}/complete")->assertForbidden();
 
-        // photo is required
-        $this->actingAs($this->caretaker)->post("/rental/checklist/tasks/{$task->id}/complete", [])->assertSessionHasErrors('photo');
+        // a photo may be attached, but the daily check does not require one
         $this->actingAs($this->caretaker)->post("/rental/checklist/tasks/{$task->id}/complete", ['photo' => UploadedFile::fake()->image('p.jpg')])->assertSessionHasNoErrors();
         $this->assertSame('done', $task->fresh()->status);
+        Storage::disk('local')->assertExists($task->fresh()->photo_path);
 
         $this->actingAs($this->caretaker)->post("/rental/checklist/tasks/{$task->id}/verify")->assertForbidden();
         $this->actingAs($this->manager)->post("/rental/checklist/tasks/{$task->id}/verify", ['score' => 9])->assertSessionHasErrors('score');
         $this->actingAs($this->manager)->post("/rental/checklist/tasks/{$task->id}/verify", ['score' => 5])->assertSessionHasNoErrors();
         $this->assertSame('verified', $task->fresh()->status);
+
+        $open = $this->task(['title' => 'Manual save']);
+        $this->actingAs($this->caretaker)->post('/rental/checklist/save', [
+            'items' => [['id' => $open->id, 'pass_fail' => false, 'remark' => 'Lamp out']],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('done', $open->fresh()->status);
+        $this->assertFalse($open->fresh()->pass_fail);
+
+        $this->actingAs($this->caretaker)->post('/rental/checklist/update', [
+            'items' => [['id' => $open->id, 'pass_fail' => false, 'remark' => 'Changed note', 'action_note' => 'Electrician called']],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Lamp out', $open->fresh()->remark);
+        $this->assertSame('Electrician called', $open->fresh()->action_note);
 
         // photo is private to people who may see the task
         $this->actingAs($this->manager)->get("/rental/checklist/tasks/{$task->id}/photo")->assertOk();

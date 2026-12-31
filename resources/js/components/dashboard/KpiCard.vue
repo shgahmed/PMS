@@ -49,7 +49,7 @@ const t = computed(() => tones[props.tone]);
     <component
         :is="clickable ? 'button' : 'div'"
         :type="clickable ? 'button' : undefined"
-        class="flex w-full flex-col rounded-2xl border bg-gradient-to-br to-white p-4 text-left shadow-[0_4px_20px_-8px_rgba(155,28,46,0.12)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_28px_-8px_rgba(155,28,46,0.22)] dark:to-transparent"
+        class="flex w-full flex-col rounded-[22px] border bg-white p-4 text-left shadow-[0_18px_50px_rgba(0,0,0,0.28)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_56px_rgba(0,0,0,0.34)] dark:bg-card"
         :class="[t.box, clickable ? 'cursor-pointer' : '']"
         @click="clickable && emit('open')"
     >

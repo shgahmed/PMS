@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocumentQuickActions, { type QuickDocument } from '@/components/DocumentQuickActions.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { usePermission } from '@/composables/usePermission';
 import ImportExportButtons from '@/components/ImportExportButtons.vue';
@@ -23,6 +24,8 @@ interface Row {
     size_sqft: string | null;
     base_rent: string;
     status: string;
+    documents: QuickDocument[];
+    documents_zip_url: string | null;
 }
 
 const props = defineProps<{
@@ -31,12 +34,14 @@ const props = defineProps<{
     categories: string[];
     buildings: { id: number; code: string; name: string }[];
     statuses: string[];
+    typeLabels?: Record<string, string>;
     canManage: boolean;
     canImport?: boolean;
     canExport?: boolean;
 }>();
 
 const { t } = useI18n();
+const typeLabel = (code: string) => props.typeLabels?.[code] || t(`enums.unit_type.${code}`);
 const { can } = usePermission();
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
@@ -60,9 +65,6 @@ watch(f, () => {
 });
 
 const money = (v: string) => Number(v).toLocaleString();
-const remove = (id: number) => {
-    if (confirm(t('common.confirm_delete'))) router.delete(route('rental.units.destroy', id), { preserveScroll: true });
-};
 </script>
 
 <template>
@@ -115,8 +117,8 @@ const remove = (id: number) => {
                                 <th class="px-4 py-2">{{ t('units.type') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('units.size') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('units.base_rent') }}</th>
+                                <th class="px-4 py-2">{{ t('props.documents') }}</th>
                                 <th class="px-4 py-2">{{ t('common.status') }}</th>
-                                <th class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -127,9 +129,17 @@ const remove = (id: number) => {
                                 <td class="px-4 py-2">
                                     <span class="rounded px-1.5 py-0.5 text-xs" :class="{ 'bg-sky-100 text-sky-800': u.category === 'residential', 'bg-violet-100 text-violet-800': u.category === 'commercial', 'bg-teal-100 text-teal-800': u.category === 'mixed' }">{{ t(`enums.building_type.${u.category}`) }}</span>
                                 </td>
-                                <td class="px-4 py-2">{{ t(`enums.unit_type.${u.type}`) }}<span v-if="u.business_use" class="block text-xs text-muted-foreground">{{ u.business_use }}</span></td>
+                                <td class="px-4 py-2">{{ typeLabel(u.type) }}<span v-if="u.business_use" class="block text-xs text-muted-foreground">{{ u.business_use }}</span></td>
                                 <td class="px-4 py-2 text-right">{{ u.size_sqft ?? '—' }}</td>
                                 <td class="px-4 py-2 text-right">{{ money(u.base_rent) }}</td>
+                                <td class="px-4 py-2">
+                                    <DocumentQuickActions
+                                        :title="u.building ? `${u.unit_no} · ${u.building}` : u.unit_no"
+                                        :documents="u.documents"
+                                        :zip-url="u.documents_zip_url"
+                                        :can-download="can('rental.units.document_download')"
+                                    />
+                                </td>
                                 <td class="px-4 py-2">
                                     <span
                                         class="rounded-full px-2 py-0.5 text-xs"
@@ -141,17 +151,6 @@ const remove = (id: number) => {
                                     >
                                         {{ t(`enums.unit_status.${u.status}`) }}
                                     </span>
-                                </td>
-                                <td class="px-4 py-2">
-                                  <div class="flex justify-end gap-1">
-                                    <Button v-if="can('rental.units.documents')" as-child size="sm" variant="outline">
-                                        <Link :href="route('rental.units.show', u.id) + '#documents'">{{ t('props.documents') }}</Link>
-                                    </Button>
-                                    <Button v-if="can('rental.units.edit')" as-child size="sm" variant="outline">
-                                        <Link :href="route('rental.units.edit', u.id)">{{ t('common.edit') }}</Link>
-                                    </Button>
-                                    <Button v-if="can('rental.units.delete')" size="sm" variant="ghost" @click="remove(u.id)">{{ t('common.delete') }}</Button>
-                                  </div>
                                 </td>
                             </tr>
                             <tr v-if="units.data.length === 0">

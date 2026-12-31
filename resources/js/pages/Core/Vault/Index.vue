@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePermission } from '@/composables/usePermission';
 const { can } = usePermission();
+import DocumentQuickActions, { type QuickDocument } from '@/components/DocumentQuickActions.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Lock } from 'lucide-vue-next';
+import { Building2, Eye, Files, Lock, ScrollText, ShieldCheck, Stamp, type LucideIcon } from 'lucide-vue-next';
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -26,6 +27,15 @@ interface Row {
     confidential: boolean;
     renewal_fee: number | null;
     version_no: number | null;
+    file: QuickDocument | null;
+}
+
+interface Group {
+    key: string;
+    categories: string[];
+    total: number;
+    attention: number;
+    fees: number;
 }
 
 const props = defineProps<{
@@ -33,7 +43,8 @@ const props = defineProps<{
     counts: { expired: number; expiring: number; valid: number; none: number };
     filters: { building_id: string; category: string; group: string; state: string; q: string };
     categories: ({ code: string; label: string } | string)[];
-    groups: string[];
+    groups: Group[];
+    warnDays: number;
     buildings: { id: number; name: string }[];
     headOffice: boolean;
     canManage: boolean;
@@ -46,8 +57,7 @@ const categoryOptions = computed(() =>
 const catLabel = (code: string) => categoryOptions.value.find((c) => c.code === code)?.label ?? t(`vault.cat.${code}`, code);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
-    { title: t('docs.title'), href: '/documents' },
-    { title: t('vault.title'), href: '/vault' },
+    { title: t('nav.groups.documents'), href: '/vault' },
 ]);
 
 const f = reactive({
@@ -62,9 +72,20 @@ watch(f, () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
         const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''));
-        router.get(route('core.vault.index'), query, { preserveState: true, replace: true });
+        router.get(route('core.vault.index'), query, { preserveState: true, preserveScroll: true, replace: true });
     }, 300);
 });
+
+const groupIcons: Record<string, LucideIcon> = { property: Building2, government: Stamp, amc: ShieldCheck, agreements: ScrollText, other: Files };
+const grouped = computed(() => new Set(props.groups.flatMap((g) => g.categories)));
+const inGroup = (code: string, group: string) =>
+    !group || (group === 'other' ? !grouped.value.has(code) : !!props.groups.find((g) => g.key === group)?.categories.includes(code));
+const summary = computed(() => props.groups.filter((g) => g.key !== 'other' || g.total > 0 || f.group === 'other'));
+const filterCategories = computed(() => categoryOptions.value.filter((c) => inGroup(c.code, f.group)));
+const pickGroup = (key: string) => {
+    f.group = f.group === key ? '' : key;
+    if (f.category && !inGroup(f.category, f.group)) f.category = '';
+};
 
 const views = computed(() => [
     { key: '', label: t('vault.all') },
@@ -80,16 +101,38 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
 </script>
 
 <template>
-    <Head :title="t('vault.title')" />
+    <Head :title="t('nav.groups.documents')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-4 p-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                    <h1 class="text-2xl font-semibold">{{ t('vault.title') }}</h1>
+                <div class="min-w-0 flex-1 basis-80">
+                    <h1 class="text-2xl font-semibold">{{ t('nav.groups.documents') }}</h1>
                     <p class="text-sm text-muted-foreground">{{ t('vault.hint') }}</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground">{{ t('docs_hub.weekly_note', { n: warnDays }) }}</p>
                 </div>
                 <Button v-if="can('core.vault.add')" as-child><Link :href="route('core.vault.create')">{{ t('vault.add') }}</Link></Button>
+            </div>
+
+            <div role="group" :aria-label="t('docs_hub.by_type')" class="grid gap-3 sm:grid-cols-2" :class="summary.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
+                <button
+                    v-for="g in summary"
+                    :key="g.key"
+                    type="button"
+                    :aria-pressed="f.group === g.key"
+                    class="rounded-lg border p-4 text-left transition hover:bg-muted/40"
+                    :class="f.group === g.key ? 'border-primary bg-primary/5 ring-1 ring-primary' : ''"
+                    @click="pickGroup(g.key)"
+                >
+                    <span class="flex items-center gap-2 text-sm font-medium">
+                        <component :is="groupIcons[g.key] ?? Files" class="size-4 shrink-0" />{{ t(`docs_hub.group.${g.key}`) }}
+                    </span>
+                    <span class="mt-2 flex flex-wrap items-baseline gap-2">
+                        <span class="text-2xl font-semibold tabular-nums">{{ g.total }}</span>
+                        <span v-if="g.attention" class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{{ t('docs_hub.renew_n', { n: g.attention }) }}</span>
+                    </span>
+                    <span v-if="g.fees > 0" class="mt-1 block text-xs text-muted-foreground">{{ t('docs_hub.fees_sum', { amount: g.fees.toLocaleString() }) }}</span>
+                </button>
             </div>
 
             <div class="flex flex-wrap gap-2">
@@ -98,17 +141,14 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
                 </Button>
             </div>
 
-            <div class="grid gap-3 md:grid-cols-4">
+            <div class="grid gap-3 md:grid-cols-3">
                 <Input v-model="f.q" :placeholder="t('vault.search')" />
                 <FormSelect v-model="f.building_id" :placeholder="t('common.all_buildings')">
                     <option v-if="headOffice" value="head_office">{{ t('inventory.head_office') }}</option>
                     <option v-for="b in buildings" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
                 </FormSelect>
-                <FormSelect v-model="f.group" :placeholder="t('vault.group')">
-                    <option v-for="g in groups" :key="g" :value="g">{{ t(`docs.group.${g}`) }}</option>
-                </FormSelect>
                 <FormSelect v-model="f.category" :placeholder="t('common.all_types')">
-                    <option v-for="c in categoryOptions" :key="c.code" :value="c.code">{{ c.label }}</option>
+                    <option v-for="c in filterCategories" :key="c.code" :value="c.code">{{ c.label }}</option>
                 </FormSelect>
             </div>
 
@@ -143,7 +183,24 @@ const left = (r: Row) => (r.days_left === null ? '' : r.days_left < 0 ? t('vault
                                     <div v-if="r.days_left !== null" class="mt-0.5 text-xs text-muted-foreground">{{ left(r) }}</div>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-2 text-right">
-                                    <Button as-child size="sm" variant="outline"><Link :href="route('core.vault.show', r.id)">{{ t('common.view') }}</Link></Button>
+                                    <div class="flex justify-end">
+                                        <DocumentQuickActions
+                                            v-if="r.file && can('core.vault.download')"
+                                            :title="r.title"
+                                            :documents="[r.file]"
+                                            :can-download="true"
+                                            :details-url="route('core.vault.show', r.id)"
+                                        />
+                                        <Link
+                                            v-else
+                                            :href="route('core.vault.show', r.id)"
+                                            class="grid h-8 w-8 place-items-center rounded-lg border border-[#9b1c2e]/25 bg-white text-[#9b1c2e] transition hover:bg-[#9b1c2e] hover:text-white"
+                                            :title="t('common.view')"
+                                            :aria-label="t('common.view')"
+                                        >
+                                            <Eye class="h-4 w-4" />
+                                        </Link>
+                                    </div>
                                 </td>
                             </tr>
                             <tr v-if="documents.length === 0"><td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td></tr>

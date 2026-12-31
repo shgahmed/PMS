@@ -38,7 +38,12 @@ class PropertyController extends Controller
         ]);
 
         $rows = Property::query()->visibleTo($request->user())
-            ->with(['building:id,property_id', 'land:id,property_id,land_area,land_unit,dag_no,mouza', 'vehicle:id,property_id,reg_no,make,model'])
+            ->with([
+                'building:id,property_id,area',
+                'land:id,property_id,land_area,land_unit,dag_no,mouza',
+                'vehicle:id,property_id,reg_no,make,model',
+                'documents' => fn ($q) => $q->whereNull('unit_id')->whereNull('tenant_id')->orderBy('id'),
+            ])
             ->when($filters['kind'] ?? null, fn ($q, $k) => $q->where('kind', $k))
             ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('code', 'like', "%{$s}%")))
             ->orderBy('kind')->orderBy('name')
@@ -60,6 +65,10 @@ class PropertyController extends Controller
                 'other' => $request->user()->can('core.properties.add_other'),
             ],
             'canUnits' => $request->user()->can('core.properties.units'),
+            'landTransfer' => [
+                'import' => $request->user()->can('core.properties.import_land'),
+                'export' => $request->user()->can('core.properties.export_land'),
+            ],
         ]);
     }
 
@@ -81,11 +90,42 @@ class PropertyController extends Controller
             'property' => null,
             'kind' => $kind,
             'options' => $this->options(),
-            'transfer' => collect(['land', 'vehicle', 'machine'])->mapWithKeys(fn ($type) => [$type => [
+            // Land import and export sit on the properties list.
+            'transfer' => collect(['vehicle', 'machine'])->mapWithKeys(fn ($type) => [$type => [
                 'import' => $request->user()->can("core.properties.import_$type"),
                 'export' => $request->user()->can("core.properties.export_$type"),
             ]])->all(),
+            'savedLands' => $this->savedLands($request),
         ]);
+    }
+
+    /**
+     * The list under the add land form, with everything needed to edit a land there.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function savedLands(Request $request): array
+    {
+        return Property::query()->visibleTo($request->user())->where('kind', 'land')
+            ->with(['land', 'documents' => fn ($q) => $q->whereNull('unit_id')->whereNull('tenant_id')->orderBy('id')])
+            ->latest('id')->limit(500)->get()
+            ->map(fn (Property $p) => $this->formFields($p) + [
+                'documents' => $p->documents->map(fn (PropertyDocument $doc) => [
+                    'id' => $doc->id,
+                    'document_type' => $doc->document_type,
+                    'original_name' => $doc->original_name,
+                    'url' => route('attachments.file', ['owner' => 'property', 'id' => $p->id, 'document' => $doc->id], false),
+                ])->values()->all(),
+            ])->all();
+    }
+
+    private function afterSave(Request $request, Property $property, string $message): RedirectResponse
+    {
+        $back = $request->input('return_to') === 'create' && $property->kind === 'land' && $request->user()->can('core.properties.add_land')
+            ? redirect()->route('core.properties.create', ['kind' => 'land'])
+            : redirect()->route('core.properties.show', $property);
+
+        return $back->with('success', $message);
     }
 
     public function store(Request $request): RedirectResponse
@@ -109,7 +149,7 @@ class PropertyController extends Controller
             return $property;
         });
 
-        return redirect()->route('core.properties.show', $property)->with('success', 'Property saved.');
+        return $this->afterSave($request, $property, 'Property saved.');
     }
 
     public function show(Request $request, Property $property): Response
@@ -118,7 +158,8 @@ class PropertyController extends Controller
         $property->load(['building:id,property_id,type,floors_count', 'land', 'vehicle']);
 
         return Inertia::render('Core/Properties/Show', [
-            'property' => $this->row($property) + [
+            // Listed first: with `+` the left side wins over the empty list from row().
+            'property' => ['documents' => $this->attachments->list('property', $property->id)] + $this->row($property) + [
                 'notes' => $property->notes,
                 'ownership_type' => $property->ownership_type,
                 'lifecycle_status' => $property->lifecycle_status,
@@ -140,7 +181,6 @@ class PropertyController extends Controller
                     'type' => $property->building->type,
                     'floors_count' => $property->building->floors_count,
                 ] : null,
-                'documents' => $this->attachments->list('property', $property->id),
             ],
             'canManage' => $request->user()->can('core.properties.manage'),
             'documentTypes' => $this->attachments->types(),
@@ -156,6 +196,10 @@ class PropertyController extends Controller
         abort_unless((int) $document->property_id === (int) $property->id, 404);
         abort_unless(Storage::disk('local')->exists($document->path), 404);
 
+        if ($request->boolean('download')) {
+            return $this->attachments->file('property', (int) $property->id, $document, true);
+        }
+
         $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', $document->original_name) ?: 'document';
 
         return response()->file(Storage::disk('local')->path($document->path), [
@@ -164,6 +208,14 @@ class PropertyController extends Controller
             'Content-Disposition' => 'inline; filename="'.$name.'"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /** Every document of one property in a single zip. */
+    public function downloadDocuments(Request $request, Property $property): BinaryFileResponse
+    {
+        $this->visible($request, $property);
+
+        return $this->attachments->zip('property', (int) $property->id, $property->code);
     }
 
     public function edit(Request $request, Property $property): Response|RedirectResponse
@@ -177,48 +229,54 @@ class PropertyController extends Controller
         $property->load(['land', 'vehicle']);
 
         return Inertia::render('Core/Properties/Form', [
-            'property' => [
-                'id' => $property->id,
-                'code' => $property->code,
-                'name' => $property->name,
-                'kind' => $property->kind,
-                'address' => $property->address,
-                'area' => $property->area,
-                'ownership_type' => $property->ownership_type,
-                'lifecycle_status' => $property->lifecycle_status,
-                'notes' => $property->notes,
-                'is_active' => $property->is_active,
-                'total_investment_cost' => (string) $property->total_investment_cost,
-                'land' => $property->land ? [
-                    'land_area' => $property->land->land_area !== null ? (string) $property->land->land_area : '',
-                    'land_unit' => $property->land->land_unit,
-                    'plot_no' => $property->land->plot_no,
-                    'dag_no' => $property->land->dag_no,
-                    'khatian_no' => $property->land->khatian_no,
-                    'mouza' => $property->land->mouza,
-                    'mutation_no' => $property->land->mutation_no,
-                    'mutation_on' => $property->land->mutation_on?->toDateString(),
-                    'holding_no' => $property->land->holding_no,
-                ] : null,
-                'vehicle' => $property->vehicle ? [
-                    'reg_no' => $property->vehicle->reg_no,
-                    'make' => $property->vehicle->make,
-                    'model' => $property->vehicle->model,
-                    'year' => $property->vehicle->year !== null ? (string) $property->vehicle->year : '',
-                    'vin' => $property->vehicle->vin,
-                    'color' => $property->vehicle->color,
-                    'fuel_type' => $property->vehicle->fuel_type,
-                    'fitness_expires_on' => $property->vehicle->fitness_expires_on?->toDateString(),
-                    'tax_token_expires_on' => $property->vehicle->tax_token_expires_on?->toDateString(),
-                    'insurance_expires_on' => $property->vehicle->insurance_expires_on?->toDateString(),
-                ] : null,
-            ],
+            'property' => $this->formFields($property),
             'kind' => $property->kind,
             'options' => $this->options(),
             'documents' => $this->attachments->list('property', $property->id),
             'attachmentOwner' => 'property',
             'attachmentId' => $property->id,
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function formFields(Property $property): array
+    {
+        return [
+            'id' => $property->id,
+            'code' => $property->code,
+            'name' => $property->name,
+            'kind' => $property->kind,
+            'address' => $property->address,
+            'area' => $property->area,
+            'ownership_type' => $property->ownership_type,
+            'lifecycle_status' => $property->lifecycle_status,
+            'notes' => $property->notes,
+            'is_active' => $property->is_active,
+            'total_investment_cost' => (string) $property->total_investment_cost,
+            'land' => $property->land ? [
+                'land_area' => $property->land->land_area !== null ? (string) $property->land->land_area : '',
+                'land_unit' => $property->land->land_unit,
+                'plot_no' => $property->land->plot_no,
+                'dag_no' => $property->land->dag_no,
+                'khatian_no' => $property->land->khatian_no,
+                'mouza' => $property->land->mouza,
+                'mutation_no' => $property->land->mutation_no,
+                'mutation_on' => $property->land->mutation_on?->toDateString(),
+                'holding_no' => $property->land->holding_no,
+            ] : null,
+            'vehicle' => $property->vehicle ? [
+                'reg_no' => $property->vehicle->reg_no,
+                'make' => $property->vehicle->make,
+                'model' => $property->vehicle->model,
+                'year' => $property->vehicle->year !== null ? (string) $property->vehicle->year : '',
+                'vin' => $property->vehicle->vin,
+                'color' => $property->vehicle->color,
+                'fuel_type' => $property->vehicle->fuel_type,
+                'fitness_expires_on' => $property->vehicle->fitness_expires_on?->toDateString(),
+                'tax_token_expires_on' => $property->vehicle->tax_token_expires_on?->toDateString(),
+                'insurance_expires_on' => $property->vehicle->insurance_expires_on?->toDateString(),
+            ] : null,
+        ];
     }
 
     public function update(Request $request, Property $property): RedirectResponse
@@ -238,7 +296,7 @@ class PropertyController extends Controller
             $this->attachments->store('property', $property->id, $documents, $request->user());
         });
 
-        return redirect()->route('core.properties.show', $property)->with('success', 'Property updated.');
+        return $this->afterSave($request, $property, 'Property updated.');
     }
 
     public function destroy(Request $request, Property $property): RedirectResponse
@@ -279,10 +337,20 @@ class PropertyController extends Controller
             'is_active' => $p->is_active,
             'area' => $p->area,
             'building_id' => $p->building?->id,
+            'documents' => $p->relationLoaded('documents')
+                ? $p->documents->map(fn ($doc) => $this->attachments->preview(
+                    $doc,
+                    route('attachments.file', ['owner' => 'property', 'id' => $p->id, 'document' => $doc->id]),
+                    route('core.properties.documents.file', ['property' => $p->id, 'document' => $doc->id, 'download' => 1], false),
+                ))->values()->all()
+                : [],
+            'documents_zip_url' => $p->relationLoaded('documents') && $p->documents->count() > 1
+                ? route('core.properties.documents.download', $p->id, false)
+                : null,
             'summary' => match ($p->kind) {
                 'land' => collect([$p->land?->mouza, $p->land?->dag_no, $p->land?->land_area ? $p->land->land_area.' '.($p->land->land_unit ?? '') : null])->filter()->implode(' · '),
                 'vehicle' => collect([$p->vehicle?->reg_no, $p->vehicle?->make, $p->vehicle?->model])->filter()->implode(' · '),
-                'building' => $p->building?->type,
+                'building' => $p->building ? $p->building->area : $p->area,
                 default => null,
             },
         ];

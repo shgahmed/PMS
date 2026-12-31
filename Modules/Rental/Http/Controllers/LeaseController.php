@@ -15,6 +15,7 @@ use Modules\Rental\Models\Lease;
 use Modules\Rental\Models\Tenant;
 use Modules\Rental\Models\Unit;
 use Modules\Rental\Models\Settlement;
+use Modules\Rental\Services\AdvanceBillService;
 use Modules\Rental\Services\LeaseService;
 use Modules\Rental\Services\SettlementService;
 
@@ -22,7 +23,11 @@ class LeaseController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly LeaseService $leases, private readonly SettlementService $settlements) {}
+    public function __construct(
+        private readonly LeaseService $leases,
+        private readonly SettlementService $settlements,
+        private readonly AdvanceBillService $advanceBills,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -108,7 +113,82 @@ class LeaseController
             ] : null,
             'options' => ['adjust_rules' => Lease::ADJUST_RULES, 'late_fee_types' => Lease::LATE_FEE_TYPES],
             'today' => now()->toDateString(),
+            'saved' => ! $renewing && $request->user()->can('rental.leases.view') ? $this->saved($request) : null,
         ]);
+    }
+
+    /** The list under the new lease form, with everything needed to edit a lease there. */
+    private function saved(Request $request): array
+    {
+        $leases = \Modules\Rental\Support\CustomerAccess::constrain(Lease::query(), $request->user())
+            ->whereIn('building_id', $this->visibleBuildings($request)->pluck('core_buildings.id'))
+            ->with(['tenant:id,name,phone', 'unit:id,unit_no', 'building:id,name'])
+            ->withExists('deposits')
+            ->orderByDesc('id')->get();
+        $billed = \Modules\Rental\Models\Bill::query()->whereIn('lease_id', $leases->pluck('id'))->distinct()->pluck('lease_id')->flip();
+
+        return $leases->map(fn (Lease $l) => $l->only([
+            'id', 'lease_no', 'status', 'building_id', 'unit_id', 'tenant_id', 'rent', 'service_charge', 'advance_amount',
+            'advance_adjust_rule', 'increment_pct', 'increment_cycle_months', 'due_day', 'grace_days', 'late_fee_rule',
+            'notice_period_days', 'doc_url',
+        ]) + [
+            'start_date' => $l->start_date->toDateString(),
+            'end_date' => $l->end_date->toDateString(),
+            'tenant' => $l->tenant?->name,
+            'phone' => $l->tenant?->phone,
+            'building' => $l->building?->name,
+            'unit_no' => $l->unit?->unit_no,
+            'editable' => in_array($l->status, ['draft', ...Lease::HOLDING], true),
+            'parties_editable' => ! $l->parent_lease_id && ! $l->deposits_exists && ! $billed->has($l->id),
+        ])->values()->all();
+    }
+
+    private function afterSave(Request $request, RedirectResponse $default, string $message): RedirectResponse
+    {
+        $back = $request->input('return_to') === 'create' && $request->user()->can('rental.leases.add')
+            ? redirect()->route('rental.leases.create')
+            : $default;
+
+        return $back->with('success', $message);
+    }
+
+    public function update(Request $request, Lease $lease): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $lease->building_id);
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $lease->tenant_id), 403);
+
+        $free = $this->leases->partiesEditable($lease);
+        $data = $this->validated($request, $free ? null : $lease, $lease);
+        unset($data['advance_received'], $data['next_increment_date']);
+
+        if ($free) {
+            $this->authorizeBuilding($request, Unit::findOrFail($data['unit_id'])->building_id);
+        }
+        if (round((float) $data['rent'], 2) !== round((float) $lease->rent, 2) && ! $request->user()->can('rental.leases.change_rent')) {
+            return back()->withErrors(['rent' => 'You are not allowed to change the rent.']);
+        }
+        if ($lease->status === 'draft' && ($data['status'] ?? null) === 'active' && ! $request->user()->can('rental.leases.activate')) {
+            return back()->withErrors(['status' => 'You are not allowed to activate a lease.']);
+        }
+
+        $lease = $this->leases->update($lease, $data, $request->user());
+        $this->advanceBills->ensure($lease, $request->user());
+
+        return $this->afterSave($request, redirect()->route('rental.leases.show', $lease), 'Lease updated.');
+    }
+
+    public function destroy(Request $request, Lease $lease): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $lease->building_id);
+        abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $lease->tenant_id), 403);
+
+        try {
+            $this->leases->delete($lease);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->with('error', $e->validator->errors()->first());
+        }
+
+        return $this->afterSave($request, redirect()->route('rental.leases.index'), 'Lease deleted.');
     }
 
     public function store(Request $request): RedirectResponse
@@ -140,7 +220,9 @@ class LeaseController
             ], $request->user());
         }
 
-        return redirect()->route('rental.leases.show', $lease)->with('success', 'Lease created.');
+        $this->advanceBills->ensure($lease->fresh(), $request->user());
+
+        return $this->afterSave($request, redirect()->route('rental.leases.show', $lease), 'Lease created.');
     }
 
     public function show(Request $request, Lease $lease): Response
@@ -189,6 +271,13 @@ class LeaseController
             ]),
             'settlement' => $this->settlementProps($lease),
             'canSettle' => in_array($lease->status, ['active', 'expired', 'terminated'], true) && ! $lease->settlement()->exists(),
+            'advanceBill' => ($advanceBill = $this->advanceBills->existing($lease)) ? [
+                'id' => $advanceBill->id,
+                'bill_no' => $advanceBill->bill_no,
+                'total' => $advanceBill->total,
+                'balance' => $advanceBill->balance,
+                'status' => $advanceBill->status,
+            ] : null,
         ]);
     }
 
@@ -360,7 +449,8 @@ class LeaseController
     public function activate(Request $request, Lease $lease): RedirectResponse
     {
         $this->authorizeBuilding($request, $lease->building_id);
-        $this->leases->activate($lease);
+        $lease = $this->leases->activate($lease);
+        $this->advanceBills->ensure($lease, $request->user());
 
         return back()->with('success', 'Lease activated.');
     }
@@ -419,7 +509,7 @@ class LeaseController
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request, ?Lease $parent): array
+    private function validated(Request $request, ?Lease $parent, ?Lease $editing = null): array
     {
         $needsUnit = $parent === null;
 
@@ -440,7 +530,7 @@ class LeaseController
             'notice_period_days' => ['required', 'integer', 'min:0', 'max:365'],
             'late_fee_type' => ['nullable', Rule::in(Lease::LATE_FEE_TYPES)],
             'late_fee_value' => ['nullable', 'numeric', 'min:0', 'max:999999999', 'required_with:late_fee_type'],
-            'status' => ['required', Rule::in(['draft', 'active'])],
+            'status' => $editing ? ['nullable', Rule::in(Lease::STATUSES)] : ['required', Rule::in(['draft', 'active'])],
             'doc_url' => ['nullable', 'string', 'max:255'],
         ]);
 

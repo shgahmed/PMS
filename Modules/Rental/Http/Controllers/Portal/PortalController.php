@@ -93,7 +93,7 @@ class PortalController extends Controller
                 ->with(['unit:id,unit_no', 'building:id,name'])
                 ->orderByDesc('billing_month')->orderByDesc('id')->paginate(12)
                 ->through(fn (Bill $b) => [
-                    'id' => $b->id, 'bill_no' => $b->bill_no, 'month' => $b->billing_month, 'due_date' => $b->due_date->toDateString(),
+                    'id' => $b->id, 'bill_no' => $b->bill_no, 'month' => $b->billing_month, 'bill_kind' => $b->bill_kind, 'due_date' => $b->due_date->toDateString(),
                     'total' => (float) $b->total, 'paid' => (float) $b->paid_amount, 'balance' => (float) $b->balance,
                     'status' => $b->status, 'overdue' => $b->isOverdue(), 'place' => trim($b->building?->name.' '.$b->unit?->unit_no),
                 ]),
@@ -109,7 +109,7 @@ class PortalController extends Controller
 
         return Inertia::render('Portal/BillShow', [
             'bill' => [
-                'id' => $bill->id, 'bill_no' => $bill->bill_no, 'month' => $bill->billing_month, 'status' => $bill->status,
+                'id' => $bill->id, 'bill_no' => $bill->bill_no, 'month' => $bill->billing_month, 'bill_kind' => $bill->bill_kind, 'status' => $bill->status, 'overdue' => $bill->isOverdue(),
                 'issue_date' => $bill->issue_date?->toDateString(), 'due_date' => $bill->due_date->toDateString(),
                 'place' => trim($bill->building?->name.' '.$bill->unit?->unit_no),
                 'subtotal' => (float) $bill->subtotal, 'late_fee' => (float) $bill->late_fee, 'discount' => (float) $bill->discount,
@@ -267,6 +267,12 @@ class PortalController extends Controller
     public function complaints(): Response
     {
         $t = $this->tenant();
+        $t->unreadNotifications()->get()->each(function ($n) {
+            $data = is_array($n->data) ? $n->data : (json_decode((string) $n->data, true) ?: []);
+            if (($data['kind'] ?? '') === 'complaint_closed') {
+                $n->markAsRead();
+            }
+        });
 
         return Inertia::render('Portal/Complaints', [
             'complaints' => Complaint::query()->where('tenant_id', $t->id)->with(['building:id,name', 'unit:id,unit_no'])

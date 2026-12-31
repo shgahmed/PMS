@@ -55,6 +55,7 @@ class RoleController
                         'roles' => $u->getRoleNames()->values(),
                         'is_owner' => $this->access->isOwner($u),
                         'is_self' => $u->is($request->user()),
+                        'category' => $u->categoryName(),
                         'from_roles' => $this->access->rolePermissions($u),
                         'allow' => array_keys(array_filter($overrides, fn ($e) => $e === \Modules\Core\Models\UserPermissionOverride::ALLOW)),
                         'deny' => array_keys(array_filter($overrides, fn ($e) => $e === \Modules\Core\Models\UserPermissionOverride::DENY)),
@@ -62,6 +63,8 @@ class RoleController
                 })
                 : [],
             'canUserPermissions' => $request->user()->can('core.users.manage'),
+            'assignableRoles' => UserController::assignableRoles($request->user()),
+            'viewerIsOwner' => $this->access->isOwner($request->user()),
         ]);
     }
 

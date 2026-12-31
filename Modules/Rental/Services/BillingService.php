@@ -41,13 +41,102 @@ class BillingService
         return compact('created', 'skipped');
     }
 
+    /**
+     * One draft per active tenant for the month. Rent comes from the lease in force,
+     * including a renewal lease and any later rent change. A tenant who already has
+     * a bill for the month is left alone.
+     *
+     * @return array{created: int, skipped: int}
+     */
+    public function generateMonthly(Building $building, string $month, User $user): array
+    {
+        [$start, $end] = $this->monthBounds($month);
+
+        $leases = Lease::query()
+            ->where('building_id', $building->id)
+            ->whereIn('status', Lease::HOLDING)
+            ->whereDate('start_date', '<=', $end)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (Lease $lease) => $this->effectiveEnd($lease)->gte($start));
+
+        $created = $skipped = 0;
+        $seenTenants = [];
+        foreach ($leases as $lease) {
+            if (isset($seenTenants[$lease->tenant_id])) {
+                $skipped++;
+                continue;
+            }
+            $seenTenants[$lease->tenant_id] = true;
+
+            $already = Bill::query()
+                ->monthly()
+                ->where('building_id', $building->id)
+                ->where('tenant_id', $lease->tenant_id)
+                ->where('billing_month', $month)
+                ->where('status', '!=', 'cancelled')
+                ->exists();
+
+            if ($already || ! $this->generateForLease($lease, $month, $user)) {
+                $skipped++;
+                continue;
+            }
+
+            $created++;
+        }
+
+        return compact('created', 'skipped');
+    }
+
+    /**
+     * Draft bill for one tenant in one building and month.
+     *
+     * @return array{created: int, duplicate: bool, bill: ?Bill}
+     */
+    public function generateForTenant(Building $building, int $tenantId, string $month, User $user): array
+    {
+        $existing = Bill::query()
+            ->monthly()
+            ->where('building_id', $building->id)
+            ->where('tenant_id', $tenantId)
+            ->where('billing_month', $month)
+            ->where('status', '!=', 'cancelled')
+            ->orderBy('id')
+            ->first();
+
+        if ($existing) {
+            return ['created' => 0, 'duplicate' => true, 'bill' => $existing];
+        }
+
+        [$start, $end] = $this->monthBounds($month);
+        $leases = Lease::query()
+            ->where('building_id', $building->id)
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['active', 'expired', 'terminated', 'renewed'])
+            ->whereDate('start_date', '<=', $end)
+            ->get()
+            ->filter(fn (Lease $lease) => $this->effectiveEnd($lease)->gte($start));
+
+        $created = 0;
+        $bill = null;
+        foreach ($leases as $lease) {
+            $made = $this->generateForLease($lease, $month, $user);
+            if ($made) {
+                $created++;
+                $bill ??= $made;
+            }
+        }
+
+        return ['created' => $created, 'duplicate' => false, 'bill' => $bill];
+    }
+
     /** Returns null when a bill for this lease + month already exists. */
     public function generateForLease(Lease $lease, string $month, User $user): ?Bill
     {
         [$start, $end] = $this->monthBounds($month);
 
         return DB::transaction(function () use ($lease, $month, $user, $start, $end) {
-            if (Bill::where('lease_id', $lease->id)->where('billing_month', $month)->exists()) {
+            if (Bill::where('lease_id', $lease->id)->monthly()->where('billing_month', $month)->exists()) {
                 return null;
             }
 
@@ -64,6 +153,7 @@ class BillingService
                 'lease_id' => $lease->id,
                 'tenant_id' => $lease->tenant_id,
                 'billing_month' => $month,
+                'bill_kind' => Bill::MONTHLY,
                 'due_date' => $start->copy()->day(min($lease->due_day, $daysInMonth))->toDateString(),
                 'status' => 'draft',
                 'created_by' => $user->id,
@@ -101,6 +191,15 @@ class BillingService
             $bill = Bill::query()->lockForUpdate()->findOrFail($bill->id);
             $this->assertStatus($bill, ['draft'], 'Only a draft bill can be edited.');
 
+            foreach ($data['items'] ?? [] as $row) {
+                $item = $bill->items()->whereKey($row['id'])->first();
+                if (! $item) {
+                    throw ValidationException::withMessages(['items' => 'That bill line does not belong to this draft.']);
+                }
+                $amount = Money::fmt(Money::cents($row['amount']));
+                $item->update(['amount' => $amount, 'rate' => $amount]);
+            }
+
             $bill->fill(array_intersect_key($data, array_flip(['discount', 'due_date', 'notes'])));
             if (Money::cents($bill->discount) > $this->itemsTotalCents($bill)) {
                 throw ValidationException::withMessages(['discount' => 'Discount cannot exceed the bill total.']);
@@ -120,6 +219,9 @@ class BillingService
         return DB::transaction(function () use ($bill) {
             $bill = Bill::query()->lockForUpdate()->findOrFail($bill->id);
             $this->assertStatus($bill, ['draft'], 'Only a draft bill can be refreshed.');
+            if ($bill->isAdvance()) {
+                throw ValidationException::withMessages(['status' => 'An advance bill has no meter readings.']);
+            }
 
             $added = $this->utilities->addBillItems($bill, $bill->lease()->firstOrFail());
             if ($added > 0) {
@@ -209,6 +311,7 @@ class BillingService
         }
 
         $overdue = Bill::query()
+            ->monthly()
             ->where('lease_id', $lease->id)
             ->whereIn('status', Bill::OPEN)
             ->where('late_fee_assessed', false)
@@ -240,7 +343,7 @@ class BillingService
     private function previousDueCents(Lease $lease, string $month): int
     {
         return Money::cents(
-            Bill::where('lease_id', $lease->id)->whereIn('status', Bill::OPEN)->where('billing_month', '<', $month)->sum('balance')
+            Bill::where('lease_id', $lease->id)->monthly()->whereIn('status', Bill::OPEN)->where('billing_month', '<', $month)->sum('balance')
         );
     }
 

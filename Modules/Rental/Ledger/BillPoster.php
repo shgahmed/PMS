@@ -10,7 +10,7 @@ use Modules\Rental\Models\Bill;
 /** An issued bill: the tenant owes us (receivable), and the income is earned. A discount is shown as its own line, not hidden. */
 class BillPoster implements LedgerPoster
 {
-    private const INCOME = ['rent' => 'rent', 'service' => 'service', 'utility' => 'utility', 'late_fee' => 'late_fee'];
+    private const INCOME = ['rent' => 'rent', 'service' => 'service', 'utility' => 'utility', 'late_fee' => 'late_fee', 'advance' => 'deposits'];
 
     public function entry(Model $record): ?array
     {
@@ -45,6 +45,8 @@ class BillPoster implements LedgerPoster
             $lines[] = ['account' => $key, 'credit' => $cents, 'building_id' => $b->building_id];
         }
 
-        return ['date' => $b->issue_date->toDateString(), 'memo' => "Bill {$b->bill_no} ({$b->billing_month})", 'lines' => $lines];
+        $label = $b->isAdvance() ? 'Advance bill' : 'Bill';
+
+        return ['date' => $b->issue_date->toDateString(), 'memo' => "{$label} {$b->bill_no} ({$b->billing_month})", 'lines' => $lines];
     }
 }

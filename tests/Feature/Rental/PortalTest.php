@@ -319,6 +319,12 @@ class PortalTest extends TestCase
         $list = collect($this->get('/portal/complaints')->assertOk()->viewData('page')['props']['complaints']['data']);
         $this->assertSame([$c->ticket_no], $list->pluck('ticket_no')->all());
 
+        app(\Modules\Rental\Services\ComplaintService::class)->close($c, $this->manager);
+        $home = $this->get('/portal')->assertOk()->viewData('page')['props']['portalAlerts'];
+        $this->assertSame($c->ticket_no, $home[0]['ticket']);
+        $this->get('/portal/complaints')->assertOk();
+        $this->assertSame([], $this->get('/portal')->assertOk()->viewData('page')['props']['portalAlerts']);
+
         // the building's staff see it in their own list, and can open it
         $this->actingAs($this->manager)->get("/rental/complaints/{$c->id}")->assertOk();
     }

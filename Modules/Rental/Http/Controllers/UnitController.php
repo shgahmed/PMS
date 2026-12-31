@@ -48,19 +48,15 @@ class UnitController
             ->orderBy('floor_id')
             ->orderBy('unit_no')
             ->paginate(20)
-            ->withQueryString()
-            ->through(fn (Unit $u) => [
-                'id' => $u->id,
-                'unit_no' => $u->unit_no,
-                'building' => $u->building?->name,
-                'floor' => $u->floor?->name,
-                'category' => $u->category,
-                'type' => $u->type,
-                'business_use' => $u->business_use,
-                'size_sqft' => $u->size_sqft,
-                'base_rent' => $u->base_rent,
-                'status' => $u->status,
-            ]);
+            ->withQueryString();
+
+        $documents = $request->user()->can('rental.units.documents')
+            ? $this->attachments->previewsFor('unit', $units->getCollection()->pluck('id'))
+            : collect();
+        $units->through(fn (Unit $u) => $this->row($u) + $this->attachments->listFields(
+            $documents->get($u->id, []),
+            route('attachments.download', ['owner' => 'unit', 'id' => $u->id], false),
+        ));
 
         return Inertia::render('Rental/Units/Index', [
             'units' => $units,
@@ -68,10 +64,33 @@ class UnitController
             'categories' => $this->master->codes(MasterItem::TYPE_UNIT_CATEGORY),
             'buildings' => $this->buildingOptions($request, withFloors: false),
             'statuses' => Unit::STATUSES,
+            'typeLabels' => $this->typeLabels(),
             'canManage' => $request->user()->can('rental.units.manage'),
             'canImport' => $request->user()->can('rental.units.import'),
             'canExport' => $request->user()->can('rental.units.export'),
         ]);
+    }
+
+    private function row(Unit $u): array
+    {
+        return [
+            'id' => $u->id,
+            'unit_no' => $u->unit_no,
+            'building' => $u->building?->name,
+            'floor' => $u->floor?->name,
+            'category' => $u->category,
+            'type' => $u->type,
+            'business_use' => $u->business_use,
+            'size_sqft' => $u->size_sqft,
+            'base_rent' => $u->base_rent,
+            'status' => $u->status,
+    ];
+    }
+
+    /** Work started from the list under the add form goes back there. */
+    private function afterSave(Request $request, string $message): RedirectResponse
+    {
+        return redirect()->route($request->input('return_to') === 'create' ? 'rental.units.create' : 'rental.units.index')->with('success', $message);
     }
 
     public function show(Request $request, Unit $unit): Response
@@ -109,6 +128,7 @@ class UnitController
                 'furnishing' => $unit->furnishing,
                 'status' => $unit->status,
                 'notes' => $unit->notes,
+                'type_label' => $this->typeLabels()[$unit->type] ?? $unit->type,
             ],
             'leases' => $leases,
             'canManage' => $request->user()->can('rental.units.manage'),
@@ -128,6 +148,11 @@ class UnitController
             'options' => $this->options(),
             'defaultBuildingId' => $request->integer('building_id') ?: null,
             'documentTypes' => $this->attachments->types(),
+            'saved' => $request->user()->can('rental.units.view') || $request->user()->can('core.properties.units')
+                ? Unit::query()->inBuildings($this->visibleBuildings($request)->pluck('core_buildings.id'))
+                    ->with(['building:id,code,name', 'floor:id,name,level_no'])
+                    ->latest('id')->get()->map(fn (Unit $u) => $this->row($u))->all()
+                : null,
         ]);
     }
 
@@ -144,7 +169,7 @@ class UnitController
             return $unit;
         });
 
-        return redirect()->route('rental.units.index')->with('success', 'Unit created.');
+        return $this->afterSave($request, 'Unit created.');
     }
 
     public function edit(Request $request, Unit $unit): Response
@@ -161,6 +186,7 @@ class UnitController
             'defaultBuildingId' => null,
             'documentTypes' => $this->attachments->types(),
             'documents' => $this->attachments->list('unit', $unit->id),
+            'returnTo' => $request->query('return_to') === 'create' ? 'create' : null,
         ]);
     }
 
@@ -187,7 +213,7 @@ class UnitController
             $this->attachments->store('unit', $unit->id, $documents, $request->user());
         });
 
-        return redirect()->route('rental.units.index')->with('success', 'Unit updated.');
+        return $this->afterSave($request, 'Unit updated.');
     }
 
     public function destroy(Request $request, Unit $unit): RedirectResponse
@@ -200,7 +226,7 @@ class UnitController
 
         $unit->delete();
 
-        return redirect()->route('rental.units.index')->with('success', 'Unit deleted.');
+        return $this->afterSave($request, 'Unit deleted.');
     }
 
     private function buildingOptions(Request $request, bool $withFloors = true): array
@@ -222,16 +248,31 @@ class UnitController
 
     private function options(): array
     {
-        $types = $this->master->codes(MasterItem::TYPE_UNIT_TYPE);
+        $typeRows = $this->master->options(MasterItem::TYPE_UNIT_TYPE);
+        $types = array_column($typeRows, 'code');
         $categories = $this->master->codes(MasterItem::TYPE_UNIT_CATEGORY);
 
         return [
             'categories' => $categories,
             'typesByCategory' => $this->typesByCategory($types, $categories),
             'types' => $types,
+            'typeLabels' => collect($typeRows)->mapWithKeys(fn (array $row) => [$row['code'] => $row['label']])->all(),
             'statuses' => Unit::STATUSES,
             'furnishing' => Unit::FURNISHING,
         ];
+    }
+
+    /** @return array<string, string> */
+    private function typeLabels(): array
+    {
+        $labels = MasterItem::query()
+            ->ofType(MasterItem::TYPE_UNIT_TYPE)
+            ->orderBy('sort_order')
+            ->get()
+            ->mapWithKeys(fn (MasterItem $item) => [$item->code => $item->label()])
+            ->all();
+
+        return $labels !== [] ? $labels : array_combine(Unit::TYPES, Unit::TYPES);
     }
 
     /** @param list<string> $types
@@ -240,22 +281,14 @@ class UnitController
      */
     private function typesByCategory(array $types, array $categories): array
     {
+        $builtIn = array_values(array_unique(array_merge(...array_values(Unit::TYPES_BY_CATEGORY))));
+        $custom = array_values(array_diff($types, $builtIn));
         $map = [];
-        $assigned = [];
+
         foreach ($categories as $cat) {
-            $defaults = Unit::TYPES_BY_CATEGORY[$cat] ?? [];
-            $map[$cat] = array_values(array_intersect($defaults, $types));
-            $assigned = array_merge($assigned, $map[$cat]);
-        }
-        $extras = array_values(array_diff($types, array_unique($assigned)));
-        if ($extras !== []) {
-            if (in_array('mixed', $categories, true)) {
-                $map['mixed'] = array_values(array_unique(array_merge($map['mixed'] ?? [], $extras)));
-            } else {
-                foreach ($categories as $cat) {
-                    $map[$cat] = array_values(array_unique(array_merge($map[$cat] ?? [], $extras)));
-                }
-            }
+            $defaults = Unit::TYPES_BY_CATEGORY[$cat] ?? $types;
+            $known = array_values(array_intersect($defaults, $types));
+            $map[$cat] = array_values(array_unique(array_merge($known, $custom)));
         }
 
         return $map;
@@ -293,9 +326,13 @@ class UnitController
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        // The type has to fit the category; details of the other kind of unit are dropped.
+        // Built-in types stay with their category. Types added in master data can be used in any category.
         $data['category'] ??= Unit::categoryFor($data['type']);
-        if (! in_array($data['type'], Unit::TYPES_BY_CATEGORY[$data['category']] ?? [], true)) {
+        $allowed = $this->typesByCategory(
+            $this->master->codes(MasterItem::TYPE_UNIT_TYPE),
+            $this->master->codes(MasterItem::TYPE_UNIT_CATEGORY),
+        )[$data['category']] ?? [];
+        if (! in_array($data['type'], $allowed, true)) {
             throw ValidationException::withMessages(['type' => 'This type does not fit the category.']);
         }
         foreach ($data['category'] === 'residential' ? Unit::COMMERCIAL_FIELDS : ($data['category'] === 'commercial' ? Unit::RESIDENTIAL_FIELDS : []) as $field) {

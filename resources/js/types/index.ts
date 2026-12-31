@@ -26,12 +26,20 @@ export interface NavItem {
 /** Inertia shared props — intersect PageProps so usePage<SharedData>() gets the string index signature. */
 export type SharedData = PageProps & {
     name: string;
+    companyPad?: {
+        name: string;
+        address: string;
+        phone: string;
+        email: string;
+        tax_id: string;
+        logo_url: string;
+    };
     quote: { message: string; author: string };
     auth: Auth;
     modules: string[];
     locale: string;
     locales: Record<string, string>;
-    flash: { success?: string | null; error?: string | null };
+    flash: { success?: string | null; error?: string | null; created_department?: string | null; created_type?: string | null; created_vendor?: number | null };
     ziggy: {
         location: string;
         url: string;

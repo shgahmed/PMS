@@ -35,6 +35,8 @@ class MasterItem extends Model
 
     public const TYPE_STAFF_DESIGNATION = 'staff_designation';
 
+    public const TYPE_STAFF_DEPARTMENT = 'staff_department';
+
     public const TYPE_STAFF_SALARY_TYPE = 'staff_salary_type';
 
     public const TYPE_COMPLAINT_CATEGORY = 'complaint_category';
@@ -48,6 +50,8 @@ class MasterItem extends Model
     public const TYPE_METER_TYPE = 'meter_type';
 
     public const TYPE_ASSET_CATEGORY = 'asset_category';
+
+    public const TYPE_ASSET_DEPARTMENT = 'asset_department';
 
     public const TYPE_INVENTORY_UNIT = 'inventory_unit';
 
@@ -67,6 +71,7 @@ class MasterItem extends Model
         self::TYPE_RENT_PAYMENT_METHOD,
         self::TYPE_VENDOR_TYPE,
         self::TYPE_STAFF_DESIGNATION,
+        self::TYPE_STAFF_DEPARTMENT,
         self::TYPE_STAFF_SALARY_TYPE,
         self::TYPE_COMPLAINT_CATEGORY,
         self::TYPE_COMPLAINT_PRIORITY,
@@ -74,6 +79,7 @@ class MasterItem extends Model
         self::TYPE_UNIT_CATEGORY,
         self::TYPE_METER_TYPE,
         self::TYPE_ASSET_CATEGORY,
+        self::TYPE_ASSET_DEPARTMENT,
         self::TYPE_INVENTORY_UNIT,
         self::TYPE_VENDOR_CONTRACT_TYPE,
     ];

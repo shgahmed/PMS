@@ -52,6 +52,14 @@ class DueController
                 'oldest_due' => $group->min(fn (Bill $x) => $x->due_date->toDateString()),
                 'total' => Money::fmt(array_sum($b)),
                 ...array_map(fn ($c) => Money::fmt($c), $b),
+                'items' => $group->sortBy('due_date')->values()->map(fn (Bill $bill) => [
+                    'id' => $bill->id,
+                    'bill_no' => $bill->bill_no ?: '#'.$bill->id,
+                    'month' => $bill->billing_month,
+                    'due_date' => $bill->due_date->toDateString(),
+                    'balance' => $bill->balance,
+                    'bucket' => $this->bucket($bill),
+                ])->all(),
                 '_sort' => array_sum($b) - $b['current'],
             ];
         })->sortByDesc('_sort')->values()->map(fn ($r) => collect($r)->except('_sort')->all());

@@ -44,6 +44,12 @@ class AlertController
 
         $target = $this->internalPath($n->data['url'] ?? null);
 
+        // Pay requests sent before "Make payment" existed still point at the bill PDF.
+        if (($n->data['kind'] ?? '') === 'bill_pay' && preg_match('#^/rental/bills/(\d+)/pdf$#', (string) $target, $m)
+            && \Modules\Rental\Support\CustomerAccess::canMakePayment($request->user())) {
+            $target = '/rental/payments/make?bill_id='.$m[1];
+        }
+
         return $target ? redirect($target) : redirect()->route('core.alerts.index');
     }
 

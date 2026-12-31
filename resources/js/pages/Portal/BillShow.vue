@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusWatermark from '@/components/StatusWatermark.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import PortalLayout from '@/layouts/PortalLayout.vue';
@@ -10,7 +11,9 @@ defineProps<{
         id: number;
         bill_no: string;
         month: string;
+        bill_kind?: string;
         status: string;
+        overdue?: boolean;
         issue_date: string | null;
         due_date: string;
         place: string;
@@ -37,10 +40,11 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
     <Head :title="bill.bill_no" />
 
     <PortalLayout>
+        <StatusWatermark :status="bill.status" :overdue="bill.overdue" />
         <div class="flex items-start justify-between gap-2">
             <div>
                 <h1 class="text-xl font-semibold">{{ bill.bill_no }}</h1>
-                <p class="text-sm text-muted-foreground">{{ bill.place }} · {{ bill.month }} · {{ t(`enums.bill_status.${bill.status}`) }}</p>
+                <p class="text-sm text-muted-foreground">{{ bill.place }} · {{ bill.bill_kind === 'advance' ? t('bills.advance') : bill.month }} · {{ t(`enums.bill_status.${bill.overdue ? 'overdue' : bill.status}`) }}</p>
                 <p class="text-xs text-muted-foreground">{{ t('portal.issued_on', { date: bill.issue_date ?? '—' }) }} · {{ t('portal.due_on', { date: bill.due_date }) }}</p>
             </div>
             <div class="flex flex-wrap gap-2 print:hidden">

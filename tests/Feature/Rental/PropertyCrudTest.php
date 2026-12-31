@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\Organization;
 use Modules\Rental\Models\Floor;
 use Modules\Rental\Models\Tenant;
@@ -33,6 +34,30 @@ class PropertyCrudTest extends TestCase
             'org_id' => Organization::current()->id, 'code' => $code, 'name' => "Building $code",
             'type' => 'residential', 'ownership_type' => 'own', 'lifecycle_status' => 'operational',
         ]);
+    }
+
+    public function test_building_edit_can_update_fields_and_activate(): void
+    {
+        $building = $this->makeBuilding('001');
+        $building->update(['is_active' => false, 'name' => 'Elegant Tower']);
+
+        $this->actingAs($this->user('owner'))->post(route('rental.buildings.update', $building), [
+            '_method' => 'put',
+            'code' => '001',
+            'name' => 'Elegant Tower',
+            'address' => 'Banani',
+            'area' => 'Dhaka',
+            'type' => 'commercial',
+            'ownership_type' => 'own',
+            'lifecycle_status' => 'operational',
+            'notes' => '',
+            'is_active' => '1',
+        ])->assertRedirect(route('rental.buildings.show', $building));
+
+        $building->refresh();
+        $this->assertTrue($building->is_active);
+        $this->assertSame('Banani', $building->address);
+        $this->assertSame('commercial', $building->type);
     }
 
     public function test_creating_a_building_generates_floors(): void
@@ -230,6 +255,58 @@ class PropertyCrudTest extends TestCase
         $this->actingAs($owner)->get('/rental/tenants?search=Rahim')->assertOk();
         $this->actingAs($owner)->delete("/rental/tenants/{$tenant->id}")->assertRedirect();
         $this->assertSoftDeleted($tenant);
+    }
+
+    public function test_unit_create_loads_active_master_unit_types(): void
+    {
+        $owner = $this->user('owner');
+        $building = $this->makeBuilding('U1');
+        $building->update(['type' => 'commercial']);
+        $floor = Floor::create(['building_id' => $building->id, 'level_no' => 0, 'name' => 'Ground']);
+
+        MasterItem::create([
+            'type' => MasterItem::TYPE_UNIT_TYPE,
+            'code' => '001',
+            'name' => 'Diagnostic Center',
+            'sort_order' => 20,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        MasterItem::create([
+            'type' => MasterItem::TYPE_UNIT_TYPE,
+            'code' => '002',
+            'name' => 'Cafe',
+            'sort_order' => 21,
+            'is_active' => false,
+            'is_system' => false,
+        ]);
+
+        $this->actingAs($owner)->get(route('rental.units.create'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Rental/Units/Form')
+                ->where('options.typeLabels.001', 'Diagnostic Center')
+                ->where('options.typesByCategory.commercial', fn ($types) => collect($types)->contains('001') && collect($types)->contains('shop') && ! collect($types)->contains('002'))
+                ->where('options.typesByCategory.residential', fn ($types) => collect($types)->contains('001') && collect($types)->contains('flat')));
+
+        $this->actingAs($owner)->post(route('rental.units.store'), [
+            'building_id' => $building->id,
+            'floor_id' => $floor->id,
+            'unit_no' => 'C-1',
+            'category' => 'commercial',
+            'type' => '001',
+            'base_rent' => 20000,
+            'service_charge' => 1000,
+            'furnishing' => 'unfurnished',
+            'status' => 'vacant',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_units', [
+            'building_id' => $building->id,
+            'unit_no' => 'C-1',
+            'category' => 'commercial',
+            'type' => '001',
+        ]);
     }
 
     public function test_read_only_roles_cannot_manage(): void

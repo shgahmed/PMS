@@ -59,24 +59,7 @@ class PaymentService
                 ], $user);
             }
 
-            $bills = Bill::query()
-                ->where('tenant_id', $tenant->id)->where('building_id', $buildingId)
-                ->whereIn('status', Bill::OPEN)->where('balance', '>', 0)
-                ->when(! empty($data['lease_ids']), fn ($q) => $q->whereIn('lease_id', $data['lease_ids']))   // e.g. a deposit used for one lease only
-                ->lockForUpdate()
-                ->orderByRaw('case when id = ? then 0 else 1 end', [(int) ($data['bill_id'] ?? 0)])
-                ->orderBy('due_date')->orderBy('id')
-                ->get();
-
-            $remaining = $cents;
-            foreach ($bills as $bill) {
-                if ($remaining <= 0) {
-                    break;
-                }
-                $take = min($remaining, Money::cents($bill->balance));
-                $this->allocate($payment, $bill, $take);
-                $remaining -= $take;
-            }
+            $remaining = $this->allocateOldestFirst($payment, $cents, $data['bill_id'] ?? null, $data['lease_ids'] ?? null);
 
             $payment->update([
                 'allocated_amount' => Money::fmt($cents - $remaining),
@@ -87,6 +70,93 @@ class PaymentService
             DB::afterCommit(fn () => event(new PaymentReceived($received)));
 
             return $received;
+        });
+    }
+
+    /**
+     * A customer says they paid. Nothing is received yet: the payment waits as "pending" until staff approve it.
+     * The amount may not be more than what is still owed after the customer's other pending payments.
+     *
+     * @param  array{amount: numeric-string|float|int, date: string, method: string, ref_no?: ?string, note?: ?string, bill_id?: ?int}  $data
+     */
+    public function submit(Tenant $tenant, int $buildingId, array $data, ?User $user = null): Payment
+    {
+        $cents = Money::cents($data['amount']);
+        if ($cents <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Amount must be greater than zero.']);
+        }
+
+        return DB::transaction(function () use ($tenant, $buildingId, $data, $user, $cents) {
+            $this->assertWithinDue($tenant, $buildingId, $cents);
+
+            return Payment::create([
+                'receipt_no' => $this->numbers->next('payment_request', Carbon::parse($data['date'])),
+                'building_id' => $buildingId,
+                'tenant_id' => $tenant->id,
+                'date' => $data['date'],
+                'amount' => Money::fmt($cents),
+                'method' => $data['method'],
+                'ref_no' => $data['ref_no'] ?? null,
+                'note' => $data['note'] ?? null,
+                'submitted_by' => $user?->id,
+                'preferred_bill_id' => ! empty($data['bill_id']) ? (int) $data['bill_id'] : null,
+                'status' => Payment::PENDING,
+            ]);
+        });
+    }
+
+    /** Staff confirm a customer payment: it gets a receipt number and pays the bills like a received payment. */
+    public function approve(Payment $payment, User $user): Payment
+    {
+        return DB::transaction(function () use ($payment, $user) {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            if ($payment->status !== Payment::PENDING) {
+                throw ValidationException::withMessages(['status' => 'Only a payment waiting for approval can be approved.']);
+            }
+
+            $tenant = Tenant::query()->findOrFail($payment->tenant_id);
+            $cents = Money::cents($payment->amount);
+            $this->assertWithinDue($tenant, (int) $payment->building_id, $cents, $payment->id);
+
+            $payment->update([
+                'receipt_no' => $this->numbers->next('receipt', $payment->date),
+                'status' => 'received',
+                'collected_by' => $user->id,
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+                'note' => mb_substr(trim('Paid by customer. '.($payment->note ?? '')), 0, 255),
+            ]);
+
+            $remaining = $this->allocateOldestFirst($payment, $cents, $payment->preferred_bill_id);
+            $payment->update([
+                'allocated_amount' => Money::fmt($cents - $remaining),
+                'advance_credit' => Money::fmt($remaining),
+            ]);
+
+            $received = $payment->fresh();
+            DB::afterCommit(fn () => event(new PaymentReceived($received)));
+
+            return $received;
+        });
+    }
+
+    /** Staff turn down a customer payment. No money was received, so no bill changes. */
+    public function reject(Payment $payment, string $reason, User $user): Payment
+    {
+        return DB::transaction(function () use ($payment, $reason, $user) {
+            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            if ($payment->status !== Payment::PENDING) {
+                throw ValidationException::withMessages(['status' => 'Only a payment waiting for approval can be rejected.']);
+            }
+
+            $payment->update([
+                'status' => Payment::REJECTED,
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+                'review_note' => $reason,
+            ]);
+
+            return $payment;
         });
     }
 
@@ -123,6 +193,9 @@ class PaymentService
             if ($payment->status === 'reversed') {
                 throw ValidationException::withMessages(['status' => 'This payment is already reversed.']);
             }
+            if ($payment->status !== 'received') {
+                throw ValidationException::withMessages(['status' => 'Only a received payment can be reversed.']);
+            }
 
             $payment->update([
                 'status' => 'reversed', 'advance_credit' => 0,
@@ -132,6 +205,8 @@ class PaymentService
             foreach (Bill::whereIn('id', $payment->allocations()->pluck('bill_id'))->lockForUpdate()->get() as $bill) {
                 $this->recalculate($bill);
             }
+
+            app(AdvanceBillService::class)->releasePayment($payment);
 
             // a cheque still on its way for a receipt that no longer stands is no longer expected
             Cheque::query()->where('source_type', 'rental_payment')->where('source_id', $payment->id)->whereIn('status', Cheque::LIVE)
@@ -166,6 +241,54 @@ class PaymentService
         return $bill;
     }
 
+    /**
+     * Pay the tenant's open bills in this building: the chosen bill first, then oldest due first.
+     * Returns what is left over (kept as advance credit).
+     *
+     * @param  list<int>|null  $leaseIds
+     */
+    private function allocateOldestFirst(Payment $payment, int $cents, mixed $preferredBillId = null, ?array $leaseIds = null): int
+    {
+        $bills = Bill::query()
+            ->where('tenant_id', $payment->tenant_id)->where('building_id', $payment->building_id)
+            ->whereIn('status', Bill::OPEN)->where('balance', '>', 0)
+            ->when(! empty($leaseIds), fn ($q) => $q->whereIn('lease_id', $leaseIds))   // e.g. a deposit used for one lease only
+            ->lockForUpdate()
+            ->orderByRaw('case when id = ? then 0 else 1 end', [(int) ($preferredBillId ?? 0)])
+            ->orderBy('due_date')->orderBy('id')
+            ->get();
+
+        $remaining = $cents;
+        foreach ($bills as $bill) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $take = min($remaining, Money::cents($bill->balance));
+            $this->allocate($payment, $bill, $take);
+            $remaining -= $take;
+        }
+
+        return $remaining;
+    }
+
+    /** A customer cannot claim more than is owed once their other payments still waiting for approval are counted. */
+    private function assertWithinDue(Tenant $tenant, int $buildingId, int $cents, ?int $exceptPaymentId = null): void
+    {
+        $due = Bill::query()->where('tenant_id', $tenant->id)->where('building_id', $buildingId)
+            ->whereIn('status', Bill::OPEN)->where('balance', '>', 0)->lockForUpdate()->get()
+            ->sum(fn (Bill $b) => Money::cents($b->balance));
+        $pending = Payment::query()->where('tenant_id', $tenant->id)->where('building_id', $buildingId)
+            ->where('status', Payment::PENDING)->when($exceptPaymentId, fn ($q) => $q->whereKeyNot($exceptPaymentId))
+            ->lockForUpdate()->get()->sum(fn (Payment $p) => Money::cents($p->amount));
+
+        if ($due - $pending <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Nothing is left to pay: the open bills are already covered by payments waiting for approval.']);
+        }
+        if ($cents > $due - $pending) {
+            throw ValidationException::withMessages(['amount' => 'The amount cannot be more than the unpaid balance of '.number_format(($due - $pending) / 100, 2).'.']);
+        }
+    }
+
     private function allocate(Payment $payment, Bill $bill, int $cents): void
     {
         if ($cents <= 0) {
@@ -174,5 +297,6 @@ class PaymentService
 
         PaymentAllocation::create(['payment_id' => $payment->id, 'bill_id' => $bill->id, 'amount' => Money::fmt($cents)]);
         $this->recalculate($bill->refresh());
+        app(AdvanceBillService::class)->collectFromPayment($payment, $bill->fresh());
     }
 }

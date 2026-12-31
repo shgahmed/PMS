@@ -20,7 +20,9 @@ class DepositPoster implements LedgerPoster
         $cents = Money::cents($d->amount);
         // a deposit moved from the old lease to the new one never leaves the building's liability, so nothing is posted
         $carried = $d->method === 'transfer' || str_starts_with((string) $d->note, 'Carried from') || str_starts_with((string) $d->note, 'Carried to');
-        if ($cents <= 0 || $carried || ! in_array($d->type, ['received', 'refunded', 'forfeited'], true)) {
+        // Cash for this deposit already came in through the advance-bill receipt, so posting it again would count the money twice.
+        $fromAdvanceBill = str_starts_with((string) $d->note, 'Advance bill ');
+        if ($cents <= 0 || $carried || $fromAdvanceBill || ! in_array($d->type, ['received', 'refunded', 'forfeited'], true)) {
             return null;
         }
 

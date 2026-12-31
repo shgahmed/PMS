@@ -29,6 +29,7 @@ const props = defineProps<{
     buildings: { id: number; name: string }[];
     methods: string[];
     canReceive: boolean;
+    canMake?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -64,7 +65,10 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
         <div class="flex flex-col gap-4 p-4">
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.payments') }} <span class="text-sm text-muted-foreground">({{ payments.total }})</span></h1>
-                <Button v-if="canReceive" as-child><Link :href="route('rental.payments.create')">{{ t('payments.receive') }}</Link></Button>
+                <div class="flex gap-2">
+                    <Button v-if="canReceive" as-child><Link :href="route('rental.payments.create')">{{ t('payments.receive') }}</Link></Button>
+                    <Button v-if="canMake" as-child><Link :href="route('rental.payments.make')">{{ t('payments.make') }}</Link></Button>
+                </div>
             </div>
 
             <div class="grid gap-3 md:grid-cols-5">
@@ -92,10 +96,11 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                                 <th class="px-4 py-2 text-right">{{ t('leases.amount') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('payments.advance') }}</th>
                                 <th class="px-4 py-2">{{ t('payments.collected_by') }}</th>
+                                <th class="px-4 py-2">{{ t('common.status') }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="p in payments.data" :key="p.id" class="border-b last:border-0 hover:bg-muted/30" :class="{ 'text-muted-foreground line-through': p.status === 'reversed' }">
+                            <tr v-for="p in payments.data" :key="p.id" class="border-b last:border-0 hover:bg-muted/30" :class="{ 'text-muted-foreground line-through': p.status === 'reversed' || p.status === 'rejected' }">
                                 <td class="px-4 py-2 font-mono text-xs"><Link :href="route('rental.payments.show', p.id)" class="hover:underline">{{ p.receipt_no }}</Link></td>
                                 <td class="px-4 py-2">{{ p.date }}</td>
                                 <td class="px-4 py-2 font-medium">{{ p.tenant }}</td>
@@ -104,9 +109,12 @@ const money = (v: string | number) => Number(v).toLocaleString(undefined, { mini
                                 <td class="px-4 py-2 text-right">{{ money(p.amount) }}</td>
                                 <td class="px-4 py-2 text-right">{{ Number(p.advance_credit) > 0 ? money(p.advance_credit) : '' }}</td>
                                 <td class="px-4 py-2">{{ p.collector }}</td>
+                                <td class="px-4 py-2">
+                                    <span class="rounded-full px-2 py-0.5 text-xs" :class="p.status === 'pending' ? 'bg-amber-100 text-amber-900' : p.status === 'received' ? 'bg-green-100 text-green-800' : 'bg-muted'">{{ t(`payments.status_${p.status}`) }}</span>
+                                </td>
                             </tr>
                             <tr v-if="payments.data.length === 0">
-                                <td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
+                                <td colspan="9" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
                             </tr>
                         </tbody>
                     </table>

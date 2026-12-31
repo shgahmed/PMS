@@ -60,7 +60,12 @@ class ImportExportTest extends TestCase
         $this->actingAs($this->owner)->get(route('rental.buildings.index'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('canImport', true)->where('canExport', true));
 
-        foreach (['land', 'vehicle', 'machine'] as $kind) {
+        $this->actingAs($this->owner)->get(route('core.properties.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('landTransfer.import', true)->where('landTransfer.export', true));
+        $this->actingAs($this->owner)->get(route('core.properties.create', ['kind' => 'land']))->assertOk()
+            ->assertInertia(fn ($page) => $page->missing('transfer.land'));
+
+        foreach (['vehicle', 'machine'] as $kind) {
             $this->actingAs($this->owner)->get(route('core.properties.create', ['kind' => $kind]))->assertOk()
                 ->assertInertia(fn ($page) => $page->where("transfer.$kind.import", true)->where("transfer.$kind.export", true));
         }

@@ -2,13 +2,14 @@
 import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
+import SavedRecordsList from '@/components/SavedRecordsList.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Building {
@@ -24,29 +25,49 @@ interface Building {
     is_active: boolean;
 }
 
+interface SavedDocument {
+    id: number;
+    document_type: string;
+    original_name: string;
+    url: string;
+}
+
+interface SavedBuilding extends Building {
+    floors_count: number;
+    units_total: number;
+    documents: SavedDocument[];
+}
+
 const props = defineProps<{
     building: Building | null;
     options: { types: string[]; ownership: string[]; lifecycle: string[] };
     documentTypes?: { code: string; label: string }[];
-    documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    documents?: SavedDocument[];
+    saved?: SavedBuilding[];
 }>();
 
 const { t } = useI18n();
-const editing = computed(() => props.building !== null);
+// A building picked from the list under the add form is edited in that same form.
+const picked = ref<SavedBuilding | null>(null);
+const editing = computed(() => props.building !== null || picked.value !== null);
+const formKey = ref(0);
+const formTop = ref<HTMLElement | null>(null);
 
-const form = useForm({
-    code: props.building?.code ?? '',
-    name: props.building?.name ?? '',
-    address: props.building?.address ?? '',
-    area: props.building?.area ?? '',
-    type: props.building?.type ?? 'residential',
+const fields = (b: Building | null) => ({
+    code: b?.code ?? '',
+    name: b?.name ?? '',
+    address: b?.address ?? '',
+    area: b?.area ?? '',
+    type: b?.type ?? 'residential',
     floors_count: '' as string | number,
-    ownership_type: props.building?.ownership_type ?? 'own',
-    lifecycle_status: props.building?.lifecycle_status ?? 'operational',
-    notes: props.building?.notes ?? '',
-    is_active: props.building?.is_active ?? true,
+    ownership_type: b?.ownership_type ?? 'own',
+    lifecycle_status: b?.lifecycle_status ?? 'operational',
+    notes: b?.notes ?? '',
+    is_active: Boolean(b?.is_active ?? true),
     documents: [{ type: '', file: null as File | null }],
 });
+
+const form = useForm(fields(props.building));
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
@@ -54,10 +75,73 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: editing.value ? t('common.edit') : t('buildings.add'), href: '#' },
 ]);
 
+const fill = (b: SavedBuilding | null) => {
+    picked.value = b;
+    form.clearErrors();
+    Object.assign(form, fields(b));
+    formKey.value++;
+};
+
+const pick = async (id: number) => {
+    const b = props.saved?.find((row) => row.id === id);
+    if (!b) return;
+    fill(b);
+    await nextTick();
+    formTop.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('name')?.focus({ preventScroll: true });
+};
+
+// The building being edited was deleted from the list.
+watch(
+    () => props.saved,
+    (rows) => {
+        if (picked.value && !rows?.some((row) => row.id === picked.value?.id)) fill(null);
+    },
+);
+
+const savedColumns = computed(() => [
+    { label: t('common.name') },
+    { label: t('buildings.code') },
+    { label: t('buildings.area') },
+    { label: t('buildings.type') },
+    { label: t('buildings.ownership') },
+    { label: t('buildings.floors'), right: true },
+    { label: t('buildings.units'), right: true },
+    { label: t('common.status') },
+]);
+const savedRows = computed(() =>
+    (props.saved ?? []).map((b) => {
+        const status = t(`enums.lifecycle.${b.lifecycle_status}`, b.lifecycle_status);
+
+        return {
+            id: b.id,
+            cells: [
+                b.name,
+                b.code,
+                b.area,
+                t(`enums.building_type.${b.type}`, b.type),
+                t(`enums.ownership.${b.ownership_type}`, b.ownership_type),
+                String(b.floors_count),
+                String(b.units_total),
+                b.is_active ? status : `${status} (${t('common.inactive')})`,
+            ],
+        };
+    }),
+);
+
 const submit = () => {
     const options = { forceFormData: true };
-    if (props.building) form.put(route('rental.buildings.update', props.building.id), options);
-    else form.post(route('rental.buildings.store'), options);
+    if (props.building) {
+        // PHP does not read multipart PUT bodies, so the update is posted with a method override.
+        form.transform((data) => ({ ...data, _method: 'put' })).post(route('rental.buildings.update', props.building.id), options);
+    } else if (picked.value) {
+        form.transform((data) => ({ ...data, _method: 'put', return_to: 'create' })).post(route('rental.buildings.update', picked.value.id), {
+            ...options,
+            onSuccess: () => fill(null),
+        });
+    } else {
+        form.transform((data) => ({ ...data, return_to: 'create' })).post(route('rental.buildings.store'), { ...options, onSuccess: () => fill(null) });
+    }
 };
 </script>
 
@@ -65,8 +149,10 @@ const submit = () => {
     <Head :title="editing ? t('common.edit') : t('buildings.add')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="flex flex-col gap-4 p-4">
-            <h1 class="text-2xl font-semibold">{{ editing ? t('common.edit') : t('buildings.add') }}</h1>
+        <div ref="formTop" class="flex flex-col gap-4 p-4">
+            <h1 class="text-2xl font-semibold">
+                {{ picked ? `${t('saved_list.edit_building')} — ${picked.code}` : editing ? t('common.edit') : t('buildings.add') }}
+            </h1>
 
             <Card>
                 <CardContent class="pt-6">
@@ -112,16 +198,18 @@ const submit = () => {
 
                         <div class="md:col-span-2 border-t pt-3">
                             <DocumentUploadFields
+                                :key="formKey"
                                 v-model="form.documents"
                                 :types="documentTypes"
-                                :saved="documents"
+                                :saved="picked ? picked.documents : documents"
                                 :errors="form.errors as Record<string, string | undefined>"
                             />
                         </div>
 
                         <div class="flex gap-2 md:col-span-2">
-                            <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
-                            <Button as-child variant="outline">
+                            <Button type="submit" :disabled="form.processing">{{ editing ? t('common.update') : t('common.save') }}</Button>
+                            <Button v-if="picked" type="button" variant="outline" @click="fill(null)">{{ t('common.cancel') }}</Button>
+                            <Button v-else as-child variant="outline">
                                 <Link :href="building ? route('rental.buildings.show', building.id) : route('rental.buildings.index')">{{ t('common.cancel') }}</Link>
                             </Button>
                         </div>
@@ -129,5 +217,17 @@ const submit = () => {
                 </CardContent>
             </Card>
         </div>
+
+        <SavedRecordsList
+            v-if="saved"
+            resource="rental.buildings"
+            :title="t('saved_list.buildings')"
+            :placeholder="t('saved_list.buildings_search')"
+            :columns="savedColumns"
+            :rows="savedRows"
+            :active-id="picked?.id ?? null"
+            inline-edit
+            @edit="pick"
+        />
     </AppLayout>
 </template>

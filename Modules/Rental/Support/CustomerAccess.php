@@ -28,6 +28,12 @@ class CustomerAccess
         return (int) (Tenant::query()->where('user_id', $user->id)->value('id') ?: 0);
     }
 
+    /** Whether this login may open the customer's "Make payment" page. */
+    public static function canMakePayment(?User $user): bool
+    {
+        return self::only($user) && $user->can('rental.payments.make_payment');
+    }
+
     public static function constrain(Builder $query, User $user, string $column = 'tenant_id'): Builder
     {
         if (! self::only($user)) {

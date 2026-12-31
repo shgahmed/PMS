@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import PermissionMenuTree from '@/components/PermissionMenuTree.vue';
+import UserRoleAssign from '@/components/UserRoleAssign.vue';
 import { buildPermissionMenus } from '@/lib/permissionMenu';
 import { namesOf, type ModuleGroup } from '@/lib/permissions';
 import { type BreadcrumbItem } from '@/types';
@@ -32,6 +33,8 @@ const props = defineProps<{
     defaults?: Record<string, string[]>;
     users: UserPermRow[];
     canUserPermissions: boolean;
+    assignableRoles?: string[];
+    viewerIsOwner?: boolean;
 }>();
 
 interface UserPermRow {
@@ -41,6 +44,7 @@ interface UserPermRow {
     roles: string[];
     is_owner: boolean;
     is_self: boolean;
+    category?: string;
     from_roles: string[];
     allow: string[];
     deny: string[];
@@ -171,6 +175,35 @@ function destroy() {
     if (confirm(t('perm.confirm_delete'))) router.delete(route('admin.roles.destroy', role.value.id));
 }
 
+// Who has the selected role
+const assigning = ref(false);
+const roleUsers = computed(() =>
+    (props.users ?? []).filter((u) => (role.value?.name === 'customer_role' ? u.category === 'customer' : u.category !== 'customer')),
+);
+const canAssignTo = (u: UserPermRow) => {
+    const r = role.value;
+    if (!r || assigning.value || dirty.value || !can('core.users.change_roles')) return false;
+    if (!(props.assignableRoles ?? []).includes(r.name)) return false;
+    if ((u.is_owner || u.is_self) && !props.viewerIsOwner) return false;
+    return !(u.is_self && r.is_owner);
+};
+function toggleRoleUser(u: UserPermRow, ev: Event) {
+    const r = role.value;
+    if (!r) return;
+    const box = ev.target as HTMLInputElement;
+    const roles = box.checked ? [...u.roles, r.name] : u.roles.filter((name) => name !== r.name);
+    assigning.value = true;
+    router.put(
+        route('admin.users.update', u.id),
+        { roles },
+        {
+            preserveScroll: true,
+            onError: () => (box.checked = u.roles.includes(r.name)),
+            onFinish: () => (assigning.value = false),
+        },
+    );
+}
+
 const form = useForm({ name: '', copy_from: '' });
 
 // "Copy permissions from" → show that role's permissions on the right so the person sees what will be copied.
@@ -243,7 +276,7 @@ const create = () =>
                                     @click="selectUser(u.id)"
                                 >
                                     <span class="block">{{ u.name }}</span>
-                                    <span class="block text-xs text-muted-foreground">{{ u.roles.join(', ') || '—' }}</span>
+                                    <span class="block text-xs text-muted-foreground">{{ u.roles.join(', ') || t('perm.no_role') }}</span>
                                 </button>
                             </div>
                         </CardContent>
@@ -288,6 +321,7 @@ const create = () =>
                         </div>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-6">
+                        <UserRoleAssign :key="selectedUser.id" :user="selectedUser" :roles="assignableRoles ?? []" :viewer-is-owner="viewerIsOwner" :dirty="userDirty" />
                         <p v-if="selectedUser.is_owner" class="rounded-md bg-muted p-3 text-sm">{{ t('perm.owner_note') }}</p>
                         <p v-else-if="selectedUser.is_self" class="rounded-md bg-muted p-3 text-sm">{{ t('perm.self_note') }}</p>
                         <p v-else class="text-sm text-muted-foreground">{{ t('perm.user_hint') }}</p>
@@ -315,6 +349,19 @@ const create = () =>
                         </div>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-6">
+                        <section v-if="canUserPermissions" class="grid gap-2 rounded-md border p-3">
+                            <h3 class="text-sm font-medium">{{ t('perm.role_users') }}</h3>
+                            <div class="flex flex-wrap gap-x-4 gap-y-2">
+                                <label v-for="u in roleUsers" :key="u.id" class="flex items-center gap-1.5 text-sm" :class="{ 'opacity-50': !canAssignTo(u) && !assigning }">
+                                    <input type="checkbox" :checked="u.roles.includes(role.name)" :disabled="!canAssignTo(u)" @change="toggleRoleUser(u, $event)" />
+                                    {{ u.name }}
+                                </label>
+                                <span v-if="roleUsers.length === 0" class="text-xs text-muted-foreground">—</span>
+                            </div>
+                            <p v-if="role.name === 'customer_role'" class="text-xs text-muted-foreground">{{ t('perm.customer_role_fixed') }}</p>
+                            <p v-else-if="dirty && !locked" class="text-xs text-amber-600">{{ t('perm.save_before_roles') }}</p>
+                            <p v-else-if="can('core.users.change_roles')" class="text-xs text-muted-foreground">{{ t('perm.role_users_hint') }}</p>
+                        </section>
                         <PermissionMenuTree :menus="menus" :is-on="roleOn" :can-edit="editable" :set-many="set" :scope="'r' + role.id" />
                         <div v-if="!locked" class="flex items-center gap-3">
                             <Button :disabled="!dirty" @click="save">{{ t('perm.save') }}</Button>

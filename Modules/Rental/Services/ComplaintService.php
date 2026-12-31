@@ -6,12 +6,16 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\Models\Building;
+use Modules\Core\Notifications\Alert;
 use Modules\Core\Services\ExpenseService;
 use Modules\Core\Services\NumberSeries;
 use Modules\Core\Support\Money;
 use Modules\Rental\Models\Complaint;
 use Modules\Rental\Models\Lease;
+use Modules\Rental\Models\Tenant;
 use Modules\Rental\Models\Unit;
+use Modules\Rental\Support\CustomerAccess;
 
 /** Maintenance tickets: report, assign, work, resolve (optionally with the repair cost), close, re-open. */
 class ComplaintService
@@ -40,7 +44,7 @@ class ComplaintService
         $priority = $data['priority'] ?? 'normal';
         $category = $data['category'];
 
-        return DB::transaction(function () use ($data, $user, $photo, $unitId, $tenantId, $priority, $category) {
+        $complaint = DB::transaction(function () use ($data, $user, $photo, $unitId, $tenantId, $priority, $category) {
             $repeat = Complaint::query()
                 ->where('building_id', $data['building_id'])
                 ->where('category', $category)
@@ -85,6 +89,81 @@ class ComplaintService
 
             return $complaint->refresh();
         });
+
+        $this->notifyBuilding($complaint, $user);
+
+        return $complaint;
+    }
+
+    /** New ticket: only the active users assigned to that building hear about it. */
+    private function notifyBuilding(Complaint $complaint, ?User $reporter): void
+    {
+        $building = Building::query()->find($complaint->building_id);
+        if (! $building) {
+            return;
+        }
+
+        $assigned = DB::table('core_user_building_access')->where('building_id', $building->id)->pluck('user_id');
+        $url = route('rental.complaints.show', $complaint);
+        $params = [
+            'building' => $building->name,
+            'ticket' => $complaint->ticket_no,
+            'title' => $complaint->title,
+        ];
+
+        User::query()->whereIn('id', $assigned)->where('is_active', true)
+            ->when($reporter, fn ($q) => $q->whereKeyNot($reporter->id))
+            ->get()
+            ->reject(fn (User $u) => CustomerAccess::only($u) || ! $u->can('rental.complaints.view'))
+            ->each(fn (User $u) => $u->notify(new Alert(
+                'complaint_created',
+                'warn',
+                $params,
+                $url,
+                'complaint_created:'.$complaint->id,
+                $building->id,
+            )));
+    }
+
+    /** Close update: everyone who got the new-complaint alert, plus the tenant of that ticket. */
+    private function notifyClosed(Complaint $complaint): void
+    {
+        $building = Building::query()->find($complaint->building_id);
+        if (! $building) {
+            return;
+        }
+
+        $params = [
+            'building' => $building->name,
+            'ticket' => $complaint->ticket_no,
+            'title' => $complaint->title,
+        ];
+        $key = 'complaint_closed:'.$complaint->id;
+        $staffUrl = route('rental.complaints.show', $complaint);
+
+        $recipientIds = DB::table('notifications')
+            ->where('notifiable_type', (new User)->getMorphClass())
+            ->where('data', 'like', '%"key":"complaint_created:'.$complaint->id.'"%')
+            ->pluck('notifiable_id');
+
+        User::query()->whereIn('id', $recipientIds)->where('is_active', true)->get()
+            ->each(fn (User $u) => $u->notify(new Alert('complaint_closed', 'warn', $params, $staffUrl, $key, $building->id)));
+
+        if (! $complaint->tenant_id) {
+            return;
+        }
+
+        $tenant = Tenant::query()->find($complaint->tenant_id);
+        if (! $tenant) {
+            return;
+        }
+
+        $tenant->notify(new Alert('complaint_closed', 'warn', $params, route('portal.complaints'), $key, $building->id));
+
+        if ($tenant->user_id && ! $recipientIds->map(fn ($id) => (int) $id)->contains((int) $tenant->user_id)) {
+            $login = User::query()->whereKey($tenant->user_id)->where('is_active', true)->first();
+            $login?->notify(new Alert('complaint_closed', 'warn', $params, $staffUrl, $key, $building->id));
+        }
     }
 
     public function assign(Complaint $complaint, int $assigneeId, User $by): Complaint
@@ -160,22 +239,10 @@ class ComplaintService
 
     public function close(Complaint $complaint, User $by): Complaint
     {
-        return $this->move($complaint, 'closed', $by, null, fn (Complaint $c) => $c->closed_at = now());
-    }
+        $closed = $this->move($complaint, 'closed', $by, null, fn (Complaint $c) => $c->closed_at = now());
+        $this->notifyClosed($closed);
 
-    /** Fix did not hold (or was never finished): back to work. */
-    public function reopen(Complaint $complaint, string $reason, User $by): Complaint
-    {
-        return $this->move($complaint, 'in_progress', $by, $reason, function (Complaint $c) {
-            if (! in_array($c->getOriginal('status'), ['resolved', 'closed'], true)) {
-                throw ValidationException::withMessages(['status' => 'Only a resolved or closed ticket can be re-opened.']);
-            }
-            $c->reopen_count++;
-            $c->resolved_at = null;
-            $c->closed_at = null;
-            // a fresh deadline, otherwise a reopened ticket would be late from the first minute
-            $c->due_at = now()->addHours(self::slaHours($c->priority));
-        });
+        return $closed;
     }
 
     public function cancel(Complaint $complaint, string $reason, User $by): Complaint

@@ -12,6 +12,7 @@ use Modules\Core\Models\Building;
 use Modules\Core\Models\MasterItem;
 use Modules\Core\Models\VaultDocument;
 use Modules\Core\Models\VaultVersion;
+use Modules\Core\Services\AttachedDocumentService;
 use Modules\Core\Services\MasterDataService;
 use Modules\Core\Services\VaultService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -22,6 +23,7 @@ class VaultController extends Controller
     public function __construct(
         private readonly VaultService $vault,
         private readonly MasterDataService $master,
+        private readonly AttachedDocumentService $attachments,
     ) {}
 
     public function index(Request $request): Response
@@ -31,24 +33,37 @@ class VaultController extends Controller
         $filters = $request->validate([
             'building_id' => ['nullable', 'string', 'max:20'],
             'category' => ['nullable', Rule::in($categories)],
-            'group' => ['nullable', Rule::in(array_keys(VaultDocument::GROUPS))],
+            'group' => ['nullable', Rule::in(VaultDocument::groupKeys())],
             'state' => ['nullable', Rule::in(['attention', 'expired', 'expiring', 'valid', 'none'])],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $groupCats = isset($filters['group']) ? VaultDocument::GROUPS[$filters['group']] : null;
-
-        $docs = VaultDocument::query()->visibleTo($user)->with(['building:id,name', 'current'])
+        $base = VaultDocument::query()->visibleTo($user)
             ->when($filters['building_id'] ?? null, function ($q, $b) {
                 $b === 'head_office' ? $q->whereNull('building_id') : $q->where('building_id', (int) $b);
-            })
+            });
+
+        // The summary follows the chosen building only, so every group stays visible while one is open.
+        $summary = array_fill_keys(VaultDocument::groupKeys(), ['total' => 0, 'attention' => 0, 'fees' => 0.0]);
+        foreach ((clone $base)->get(['id', 'category', 'expires_on', 'remind_days', 'renewal_fee']) as $d) {
+            $key = VaultDocument::groupOf((string) $d->category);
+            $summary[$key]['total']++;
+            $summary[$key]['attention'] += in_array($d->state(), ['expired', 'expiring'], true) ? 1 : 0;
+            $summary[$key]['fees'] += (float) ($d->renewal_fee ?? 0);
+        }
+
+        $docs = $base->with(['building:id,name', 'current'])
             ->when($filters['category'] ?? null, fn ($q, $c) => $q->where('category', $c))
-            ->when($groupCats, fn ($q) => $q->whereIn('category', $groupCats))
+            ->when($filters['group'] ?? null, function ($q, $g) {
+                $g === VaultDocument::OTHER_GROUP
+                    ? $q->whereNotIn('category', array_merge(...array_values(VaultDocument::GROUPS)))
+                    : $q->whereIn('category', VaultDocument::GROUPS[$g]);
+            })
             ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w->where('title', 'like', "%{$s}%")->orWhere('reference_no', 'like', "%{$s}%")))
             ->orderByRaw('expires_on is null')->orderBy('expires_on')->orderBy('title')
             ->limit(500)->get();
 
-        $rows = $docs->map(fn (VaultDocument $d) => $this->row($d));
+        $rows = $docs->map(fn (VaultDocument $d) => $this->row($d) + ['file' => $d->current ? $this->preview($d, $d->current) : null]);
         $counts = $rows->countBy('state');
 
         if ($state = $filters['state'] ?? null) {
@@ -66,7 +81,8 @@ class VaultController extends Controller
                 'q' => $filters['q'] ?? '',
             ],
             'categories' => $this->master->options(MasterItem::TYPE_DOCUMENT_CATEGORY),
-            'groups' => array_keys(VaultDocument::GROUPS),
+            'groups' => collect($summary)->map(fn ($s, $key) => ['key' => $key, 'categories' => VaultDocument::GROUPS[$key] ?? []] + $s)->values(),
+            'warnDays' => (int) config('cpms.documents.warn_days', 30),
             'buildings' => Building::query()->visibleTo($user)->orderBy('name')->get(['core_buildings.id', 'name']),
             'headOffice' => Building::seesAll($user),
             'canManage' => $user->can('core.vault.manage'),
@@ -104,6 +120,7 @@ class VaultController extends Controller
             'versions' => $document->versions->map(fn (VaultVersion $v) => [
                 'id' => $v->id, 'version_no' => $v->version_no, 'original_name' => $v->original_name, 'mime' => $v->mime, 'size' => $v->size,
                 'note' => $v->note, 'by' => $v->uploader?->name, 'at' => $v->created_at->format('Y-m-d H:i'), 'opens' => $v->opensInBrowser(),
+                'file' => $this->preview($document, $v),
             ])->values(),
             'maxMb' => VaultDocument::MAX_KB / 1024,
             'canManage' => $request->user()->can('core.vault.manage'),
@@ -173,7 +190,17 @@ class VaultController extends Controller
         $this->visible($request, $document);
         abort_unless($version->document_id === $document->id, 404);
 
-        return $this->vault->file($version);
+        return $request->boolean('download')
+            ? $this->attachments->download($version->path, $version->original_name, $version->mime)
+            : $this->vault->file($version);
+    }
+
+    /** What the view and download buttons of one file need. */
+    private function preview(VaultDocument $document, VaultVersion $version): array
+    {
+        $url = route('core.vault.file', [$document->id, $version->id], false);
+
+        return $this->attachments->previewRow($version->id, $version->original_name, $version->mime, $document->category, $url, $url.'?download=1');
     }
 
     /** A paper the person may not see does not exist for him. */

@@ -45,7 +45,7 @@ class SidebarAccessTest extends TestCase
         '/budget' => 'core.budget.view',
         '/investors' => 'core.investors.manage',
         '/contracts' => 'core.vendors.manage',
-        '/documents' => 'core.vault.view',
+        '/documents' => 'core.documents.manage',
         '/vault' => 'core.vault.view',
         '/inventory' => 'core.inventory.manage',
         '/staff' => 'core.staff.manage',

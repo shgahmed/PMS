@@ -61,13 +61,16 @@ class User extends Authenticatable
         $v = substr(sha1($path), 0, 8);
 
         // Preferred: public disk (works in <img> without an auth cookie).
+        // Only the path is kept, so the picture loads from whichever host the app is opened on (LAN or NAT).
         if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
-            return \Illuminate\Support\Facades\Storage::disk('public')->url($path).'?v='.$v;
+            $url = (string) parse_url(\Illuminate\Support\Facades\Storage::disk('public')->url($path), PHP_URL_PATH);
+
+            return '/'.ltrim($url, '/').'?v='.$v;
         }
 
         // Legacy private uploads still served via authenticated route.
         if (\Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
-            return route('admin.users.avatar', $this->id).'?v='.$v;
+            return route('admin.users.avatar', $this->id, false).'?v='.$v;
         }
 
         return null;
@@ -85,6 +88,17 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(\Modules\Core\Models\Property::class, 'core_user_property_access', 'user_id', 'property_id')
             ->withTimestamps();
+    }
+
+    /** Staff / Management as saved on the user; Customer always follows the customer role that limits the login. */
+    public function categoryName(): string
+    {
+        $fromRoles = \Modules\Core\Support\PermissionCatalog::categoryOf($this->getRoleNames()->values()->all());
+        if ($fromRoles === 'customer') {
+            return 'customer';
+        }
+
+        return in_array($this->category, ['staff', 'management'], true) ? $this->category : $fromRoles;
     }
 
     /** User-wise permissions: extra "allow" / "deny" on top of the roles. */

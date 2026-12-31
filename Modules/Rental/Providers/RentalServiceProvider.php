@@ -5,6 +5,7 @@ namespace Modules\Rental\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Modules\Rental\Console\BillAdvancesCommand;
 use Modules\Rental\Console\ApplyIncrementsCommand;
 use Modules\Rental\Console\EscalateCommand;
 use Modules\Rental\Console\ExpireLeasesCommand;
@@ -57,7 +58,7 @@ class RentalServiceProvider extends ServiceProvider
         $this->registerReports();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireLeasesCommand::class, GenerateTasksCommand::class, ApplyIncrementsCommand::class, SendRemindersCommand::class, EscalateCommand::class]);
+            $this->commands([ExpireLeasesCommand::class, GenerateTasksCommand::class, ApplyIncrementsCommand::class, SendRemindersCommand::class, EscalateCommand::class, BillAdvancesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
@@ -94,6 +95,8 @@ class RentalServiceProvider extends ServiceProvider
             $books = fn (string $key) => $this->app->make(LedgerReportService::class)->balanceOf($key);
             $deposit = DepositTransaction::query()->get(['type', 'amount'])
                 ->sum(fn ($d) => ($d->type === 'received' ? 1 : -1) * Money::cents($d->amount));
+            // An issued advance bill is already a deposit liability; the held amount is recorded only when it is paid.
+            $deposit += Money::cents(Bill::query()->where('bill_kind', Bill::ADVANCE)->whereIn('status', Bill::OPEN)->sum('balance'));
 
             return [
                 ['key' => 'ar', 'label' => 'Rent receivable', 'books' => $books('ar'),

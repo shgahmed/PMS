@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
 use Modules\Core\Models\Property;
 use Modules\Core\Models\PropertyDocument;
+use Modules\Core\Models\UserPermissionOverride;
 use Tests\TestCase;
 
 class PropertyDocumentUploadTest extends TestCase
@@ -88,6 +89,38 @@ class PropertyDocumentUploadTest extends TestCase
         ]))->assertSessionHasErrors('documents.0.type');
 
         $this->assertDatabaseMissing('core_properties', ['code' => 'LAND-DOC']);
+    }
+
+    public function test_documents_download_one_by_one_or_together_as_a_zip(): void
+    {
+        $this->actingAs($this->owner)->post(route('core.properties.store'), $this->land([
+            'documents' => [
+                ['type' => 'deed', 'file' => UploadedFile::fake()->createWithContent('দলিল scan.pdf', "%PDF-1.4\nfirst")],
+                ['type' => 'deed', 'file' => UploadedFile::fake()->createWithContent('দলিল scan.pdf', "%PDF-1.4\nsecond")],
+            ],
+        ]))->assertSessionHasNoErrors();
+
+        $row = collect($this->actingAs($this->owner)->get(route('core.properties.index'))->inertiaProps()['properties'])->firstWhere('code', 'LAND-DOC');
+
+        $one = $this->actingAs($this->owner)->get($row['documents'][0]['download_url'])->assertOk();
+        $this->assertStringStartsWith('attachment;', $one->headers->get('Content-Disposition'));
+        $this->assertStringContainsString(rawurlencode('দলিল scan.pdf'), $one->headers->get('Content-Disposition'));
+
+        $all = $this->actingAs($this->owner)->get($row['documents_zip_url'])->assertOk()->assertDownload('LAND-DOC-documents.zip');
+        $bytes = file_get_contents($all->baseResponse->getFile()->getPathname());
+        $this->assertStringStartsWith("PK\x03\x04", $bytes);
+        $this->assertStringContainsString('দলিল scan.pdf', $bytes);
+        $this->assertStringContainsString('দলিল scan (2).pdf', $bytes);
+        $this->assertStringContainsString('second', $bytes);
+
+        $viewer = tap(User::factory()->create(), fn ($u) => $u->assignRole('accountant'));
+        $viewer->givePermissionTo('core.properties.view');
+        $viewer->permissionOverrides()->create(['permission' => 'core.properties.document_download', 'effect' => UserPermissionOverride::DENY]);
+        $this->actingAs($viewer->fresh())->get($row['documents_zip_url'])->assertForbidden();
+        $this->actingAs($viewer->fresh())->get($row['documents'][0]['download_url'])->assertForbidden();
+
+        PropertyDocument::query()->delete();
+        $this->actingAs($this->owner)->get($row['documents_zip_url'])->assertNotFound();
     }
 
     public function test_document_file_must_belong_to_the_property(): void

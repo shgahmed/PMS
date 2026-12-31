@@ -109,6 +109,8 @@ class PayrollController
                 'leave_days' => (float) $l->leave_days,
                 'unmarked_days' => (float) $l->unmarked_days,
                 'earned' => (float) $l->earned,
+                'adjustment' => (float) $l->adjustment,
+                'staff_deduction' => (float) $l->staff_deduction,
                 'bonus' => (float) $l->bonus,
                 'advance_deduction' => (float) $l->advance_deduction,
                 'other_deduction' => (float) $l->other_deduction,
@@ -121,6 +123,8 @@ class PayrollController
             ]),
             'totals' => [
                 'earned' => $cents('earned') / 100,
+                'adjustment' => $cents('adjustment') / 100,
+                'staff_deduction' => $cents('staff_deduction') / 100,
                 'bonus' => $cents('bonus') / 100,
                 'advance' => $cents('advance_deduction') / 100,
                 'other' => $cents('other_deduction') / 100,

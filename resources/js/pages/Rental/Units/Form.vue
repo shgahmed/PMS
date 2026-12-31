@@ -3,13 +3,14 @@ import CategoryPicker from '@/components/CategoryPicker.vue';
 import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
+import SavedRecordsList from '@/components/SavedRecordsList.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Unit {
@@ -37,10 +38,12 @@ interface Unit {
 const props = defineProps<{
     unit: Unit | null;
     buildings: { id: number; code: string; name: string; type: string; floors: { id: number; name: string }[] }[];
-    options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; statuses: string[]; furnishing: string[] };
+    options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; typeLabels?: Record<string, string>; statuses: string[]; furnishing: string[] };
     defaultBuildingId: number | null;
     documentTypes?: { code: string; label: string }[];
     documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    saved?: { id: number; unit_no: string; building: string | null; floor: string | null; type: string; base_rent: string; status: string }[] | null;
+    returnTo?: string | null;
 }>();
 
 const { t } = useI18n();
@@ -70,6 +73,7 @@ const form = useForm({
 
 const floors = computed(() => props.buildings.find((b) => b.id === Number(form.building_id))?.floors ?? []);
 const types = computed(() => props.options.typesByCategory[form.category] ?? props.options.types);
+const typeLabel = (code: string) => props.options.typeLabels?.[code] || t(`enums.unit_type.${code}`);
 const showResidential = computed(() => form.category !== 'commercial');
 const showCommercial = computed(() => form.category !== 'residential');
 
@@ -98,10 +102,39 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: editing.value ? t('common.edit') : t('units.add'), href: '#' },
 ]);
 
+const savedCount = ref(0);
+const savedColumns = computed(() => [
+    { label: t('units.unit_no') },
+    { label: t('units.building') },
+    { label: t('units.floor') },
+    { label: t('units.type') },
+    { label: t('units.base_rent'), right: true },
+    { label: t('common.status') },
+]);
+const savedRows = computed(() =>
+    (props.saved ?? []).map((u) => ({
+        id: u.id,
+        cells: [u.unit_no, u.building, u.floor, typeLabel(u.type), Number(u.base_rent).toLocaleString(), t(`enums.unit_status.${u.status}`)],
+    })),
+);
+
 const submit = () => {
     const options = { forceFormData: true };
-    if (props.unit) form.put(route('rental.units.update', props.unit.id), options);
-    else form.post(route('rental.units.store'), options);
+    if (props.unit) {
+        form.transform((data) => ({ ...data, _method: 'put', ...(props.returnTo ? { return_to: props.returnTo } : {}) })).post(route('rental.units.update', props.unit.id), { ...options, preserveState: 'errors' });
+    } else if (props.saved) {
+        form.transform((data) => ({ ...data, return_to: 'create' })).post(route('rental.units.store'), {
+            ...options,
+            onSuccess: () => {
+                // The next unit is usually in the same building and on the same floor.
+                const { building_id, floor_id, category, type } = form;
+                form.reset();
+                Object.assign(form, { building_id, floor_id, category, type });
+                form.documents = [{ type: '', file: null }];
+                savedCount.value++;
+            },
+        });
+    } else form.post(route('rental.units.store'), options);
 };
 </script>
 
@@ -138,7 +171,7 @@ const submit = () => {
                     </FormField>
                     <FormField :label="t('units.type')" for="type" :error="form.errors.type">
                         <FormSelect id="type" v-model="form.type">
-                            <option v-for="o in types" :key="o" :value="o">{{ t(`enums.unit_type.${o}`) }}</option>
+                            <option v-for="o in types" :key="o" :value="o">{{ typeLabel(o) }}</option>
                         </FormSelect>
                     </FormField>
                     <FormField :label="t('common.status')" for="status" :error="form.errors.status">
@@ -221,6 +254,7 @@ const submit = () => {
             <Card>
                 <CardContent class="pt-6">
                     <DocumentUploadFields
+                        :key="savedCount"
                         v-model="form.documents"
                         :types="documentTypes"
                         :saved="documents"
@@ -232,9 +266,18 @@ const submit = () => {
             <div class="flex gap-2">
                 <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
                 <Button as-child variant="outline">
-                    <Link :href="route('rental.units.index')">{{ t('common.cancel') }}</Link>
+                    <Link :href="route(returnTo === 'create' ? 'rental.units.create' : 'rental.units.index')">{{ t('common.cancel') }}</Link>
                 </Button>
             </div>
         </form>
+
+        <SavedRecordsList
+            v-if="saved"
+            resource="rental.units"
+            :title="t('saved_list.units')"
+            :placeholder="t('saved_list.units_search')"
+            :columns="savedColumns"
+            :rows="savedRows"
+        />
     </AppLayout>
 </template>

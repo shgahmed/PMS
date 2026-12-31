@@ -15,6 +15,12 @@ class Payment extends Model
 
     public const METHODS = ['cash', 'bkash', 'nagad', 'rocket', 'bank', 'cheque', 'card', 'online'];
 
+    /** A customer sent it and staff have not decided yet. */
+    public const PENDING = 'pending';
+
+    /** Staff turned it down. */
+    public const REJECTED = 'rejected';
+
     protected $table = 'rental_payments';
 
     protected $guarded = ['id'];
@@ -24,6 +30,7 @@ class Payment extends Model
         return [
             'date' => 'date',
             'reversed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
             'amount' => 'decimal:2',
             'allocated_amount' => 'decimal:2',
             'advance_credit' => 'decimal:2',
@@ -43,6 +50,18 @@ class Payment extends Model
     public function collector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'collected_by');
+    }
+
+    /** The customer login that sent the payment. */
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    /** The staff member who approved or rejected it. */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function allocations(): HasMany

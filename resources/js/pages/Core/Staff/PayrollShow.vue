@@ -28,6 +28,8 @@ interface Line {
     leave_days: number;
     unmarked_days: number;
     earned: number;
+    adjustment: number;
+    staff_deduction: number;
     bonus: number;
     advance_deduction: number;
     other_deduction: number;
@@ -42,7 +44,7 @@ interface Line {
 const props = defineProps<{
     payroll: { id: number; month: string; building: string | null; status: string; finalized_at: string | null };
     lines: Line[];
-    totals: { earned: number; bonus: number; advance: number; other: number; net: number; paid: number };
+    totals: { earned: number; adjustment: number; staff_deduction: number; bonus: number; advance: number; other: number; net: number; paid: number };
     methods: string[];
     today: string;
 }>();
@@ -140,6 +142,8 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                                 <th class="px-3 py-2">{{ t('common.name') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('staff.days') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('staff.earned') }}</th>
+                                <th class="px-3 py-2 text-right">{{ t('staff.adjustment_short') }}</th>
+                                <th class="px-3 py-2 text-right">{{ t('staff.deduction_short') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('staff.bonus') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('staff.advance_deduction') }}</th>
                                 <th class="px-3 py-2 text-right">{{ t('staff.other_deduction') }}</th>
@@ -162,6 +166,8 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                                     <div v-if="l.unmarked_days > 0" class="text-muted-foreground">{{ t('staff.not_marked') }}: {{ days(l.unmarked_days) }}</div>
                                 </td>
                                 <td class="px-3 py-2 text-right">{{ money(l.earned) }}</td>
+                                <td class="px-3 py-2 text-right">{{ l.adjustment ? money(l.adjustment) : '' }}</td>
+                                <td class="px-3 py-2 text-right">{{ l.staff_deduction ? money(l.staff_deduction) : '' }}</td>
 
                                 <template v-if="isDraft">
                                     <td class="px-3 py-2"><Input v-model="edits[l.id].bonus" type="number" min="0" step="0.01" class="ml-auto w-28 text-right" /></td>
@@ -202,6 +208,8 @@ const badge: Record<string, string> = { draft: 'bg-amber-100 text-amber-800', fi
                             <tr class="border-t bg-muted/30 font-semibold">
                                 <td class="px-3 py-2" colspan="2">{{ t('inventory.total') }}</td>
                                 <td class="px-3 py-2 text-right">{{ money(totals.earned) }}</td>
+                                <td class="px-3 py-2 text-right">{{ money(totals.adjustment) }}</td>
+                                <td class="px-3 py-2 text-right">{{ money(totals.staff_deduction) }}</td>
                                 <td class="px-3 py-2 text-right">{{ money(totals.bonus) }}</td>
                                 <td class="px-3 py-2 text-right">{{ money(totals.advance) }}</td>
                                 <td class="px-3 py-2 text-right">{{ money(totals.other) }}</td>

@@ -15,6 +15,7 @@ interface Row {
     asset_id: number;
     asset: string | null;
     category: string | null;
+    category_label: string | null;
     location: string | null;
     building: string | null;
     title: string;
@@ -82,7 +83,7 @@ const when = (r: Row) => (r.days < 0 ? t('assets.overdue_by', { n: -r.days }) : 
                         <tbody>
                             <tr v-for="r in rows" :key="r.id" class="border-b last:border-0 hover:bg-muted/30" :class="r.overdue ? 'bg-red-50/50' : ''">
                                 <td class="px-4 py-2 font-medium">{{ r.title }}</td>
-                                <td class="px-4 py-2">{{ r.asset }}<div class="text-xs text-muted-foreground">{{ [r.category ? t(`enums.asset_category.${r.category}`) : null, r.location].filter(Boolean).join(' · ') }}</div></td>
+                                <td class="px-4 py-2">{{ r.asset }}<div class="text-xs text-muted-foreground">{{ [r.category_label || r.category, r.location].filter(Boolean).join(' · ') }}</div></td>
                                 <td class="px-4 py-2">{{ r.building }}</td>
                                 <td class="px-4 py-2">{{ r.next_due_on }}<div class="text-xs" :class="r.overdue ? 'text-red-600' : 'text-muted-foreground'">{{ when(r) }}</div></td>
                                 <td class="px-4 py-2">{{ r.assignee ?? t('assets.unassigned') }}</td>

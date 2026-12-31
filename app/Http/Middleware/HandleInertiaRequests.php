@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 use Modules\Core\Services\AccessService;
 use Modules\Core\Services\ApprovalService;
+use Modules\Core\Support\CompanyPad;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -45,6 +46,12 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             ...parent::share($request),
             'name' => config('app.name'),
+            'companyPad' => function () {
+                $pad = app(CompanyPad::class)->profile();
+                unset($pad['logo_path']);
+
+                return $pad;
+            },
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $user ? [
@@ -66,12 +73,29 @@ class HandleInertiaRequests extends Middleware
             'alertsUnread' => fn () => $user ? $user->unreadNotifications()->count() : 0,
             // set only on the tenant portal pages
             'portalTenant' => fn () => ($t = Auth::guard('tenant')->user()) ? ['id' => $t->id, 'name' => $t->name] : null,
+            'portalAlerts' => function () {
+                $t = Auth::guard('tenant')->user();
+                if (! $t) {
+                    return [];
+                }
+
+                return $t->unreadNotifications()->latest()->limit(5)->get()
+                    ->filter(fn ($n) => ($n->data['kind'] ?? '') === 'complaint_closed')
+                    ->map(fn ($n) => [
+                        'id' => $n->id,
+                        'ticket' => $n->data['params']['ticket'] ?? '',
+                        'title' => $n->data['params']['title'] ?? '',
+                    ])->values();
+            },
             'modules' => array_keys(array_filter(['core' => true, ...config('cpms.modules', [])])),
             'locale' => app()->getLocale(),
             'locales' => config('cpms.locales'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'created_department' => fn () => $request->session()->get('created_department'),
+                'created_type' => fn () => $request->session()->get('created_type'),
+                'created_vendor' => fn () => $request->session()->get('created_vendor'),
             ],
         ]);
     }

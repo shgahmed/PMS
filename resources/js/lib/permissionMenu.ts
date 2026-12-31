@@ -60,6 +60,7 @@ const MENUS: MenuDef[] = [
             sub('rental.leases', ['rental.leases'], ['rental.leases.view']),
             sub('rental.renewals', [], ['rental.leases.renewals']),
             sub('rental.bills', ['rental.bills'], ['rental.bills.view']),
+            sub('rental.invoices', ['rental.invoices'], ['rental.invoices.view']),
             sub('rental.payments', ['rental.payments'], ['rental.payments.view']),
             sub('rental.due', ['rental.due'], ['rental.due.view']),
             sub('rental.messages', ['rental.messages'], ['rental.messages.view']),
@@ -97,7 +98,10 @@ const MENUS: MenuDef[] = [
     {
         key: 'documents',
         label: 'nav.groups.documents',
-        subs: [sub('core.documents', ['core.documents'], ['core.documents.manage']), sub('core.vault', ['core.vault'], ['core.vault.view'])],
+        subs: [
+            sub('core.vault', ['core.vault'], ['core.vault.view'], 'nav.groups.documents'),
+            sub('core.documents', ['core.documents'], ['core.documents.manage'], 'docs_hub.perm_shortcuts'),
+        ],
     },
     {
         key: 'resources',

@@ -3,13 +3,14 @@ import CategoryPicker from '@/components/CategoryPicker.vue';
 import DocumentUploadFields from '@/components/DocumentUploadFields.vue';
 import FormField from '@/components/FormField.vue';
 import FormSelect from '@/components/FormSelect.vue';
+import SavedRecordsList from '@/components/SavedRecordsList.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Member {
@@ -26,6 +27,8 @@ const props = defineProps<{
     options: { categories: string[]; typesByCategory: Record<string, string[]>; types: string[]; police: string[] };
     documentTypes?: { code: string; label: string }[];
     documents?: { id: number; document_type: string; original_name: string; url: string }[];
+    saved?: { id: number; name: string; business_name: string | null; phone: string; nid: string | null; category: string; type: string; police_verification_status: string }[] | null;
+    returnTo?: string | null;
 }>();
 
 const { t } = useI18n();
@@ -87,10 +90,44 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: editing.value ? t('common.edit') : t('tenants.add'), href: '#' },
 ]);
 
+const savedCount = ref(0);
+const savedColumns = computed(() => [
+    { label: t('common.name') },
+    { label: t('common.phone') },
+    { label: t('tenants.nid') },
+    { label: t('category.label') },
+    { label: t('tenants.type') },
+    { label: t('tenants.police') },
+]);
+const savedRows = computed(() =>
+    (props.saved ?? []).map((r) => ({
+        id: r.id,
+        cells: [
+            r.business_name ? `${r.name} (${r.business_name})` : r.name,
+            r.phone,
+            r.nid,
+            t(`enums.building_type.${r.category}`),
+            t(`enums.tenant_type.${r.type}`),
+            t(`enums.police.${r.police_verification_status}`),
+        ],
+    })),
+);
+
 const submit = () => {
     const options = { forceFormData: true };
-    if (props.tenant) form.put(route('rental.tenants.update', props.tenant.id), options);
-    else form.post(route('rental.tenants.store'), options);
+    if (props.tenant) {
+        form.transform((data) => ({ ...data, _method: 'put', ...(props.returnTo ? { return_to: props.returnTo } : {}) })).post(route('rental.tenants.update', props.tenant.id), { ...options, preserveState: 'errors' });
+    } else if (props.saved) {
+        form.transform((data) => ({ ...data, return_to: 'create' })).post(route('rental.tenants.store'), {
+            ...options,
+            onSuccess: () => {
+                form.reset();
+                form.family_members = [];
+                form.documents = [{ type: '', file: null }];
+                savedCount.value++;
+            },
+        });
+    } else form.post(route('rental.tenants.store'), options);
 };
 
 const err = (key: string) => (form.errors as Record<string, string>)[key];
@@ -197,6 +234,7 @@ const err = (key: string) => (form.errors as Record<string, string>)[key];
             <Card>
                 <CardContent class="pt-6">
                     <DocumentUploadFields
+                        :key="savedCount"
                         v-model="form.documents"
                         :types="documentTypes"
                         :saved="documents"
@@ -207,8 +245,17 @@ const err = (key: string) => (form.errors as Record<string, string>)[key];
 
             <div class="flex gap-2">
                 <Button type="submit" :disabled="form.processing">{{ t('common.save') }}</Button>
-                <Button as-child variant="outline"><Link :href="route('rental.tenants.index')">{{ t('common.cancel') }}</Link></Button>
+                <Button as-child variant="outline"><Link :href="route(returnTo === 'create' ? 'rental.tenants.create' : 'rental.tenants.index')">{{ t('common.cancel') }}</Link></Button>
             </div>
         </form>
+
+        <SavedRecordsList
+            v-if="saved"
+            resource="rental.tenants"
+            :title="t('saved_list.tenants')"
+            :placeholder="t('tenants.search')"
+            :columns="savedColumns"
+            :rows="savedRows"
+        />
     </AppLayout>
 </template>

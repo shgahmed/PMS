@@ -116,6 +116,19 @@ const submit = () => {
 
             <Card>
                 <CardHeader>
+                    <CardTitle class="text-base">{{ t('org.profile') }}</CardTitle>
+                </CardHeader>
+                <CardContent class="grid gap-3 md:grid-cols-2">
+                    <label class="text-sm">{{ t('org.name') }}<Input v-model="form.name" class="mt-1" /></label>
+                    <label class="text-sm">{{ t('org.phone') }}<Input v-model="form.phone" class="mt-1" /></label>
+                    <label class="text-sm">{{ t('org.email') }}<Input v-model="form.email" class="mt-1" /></label>
+                    <label class="text-sm">{{ t('org.tax_id') }}<Input v-model="form.tax_id" class="mt-1" /></label>
+                    <label class="text-sm md:col-span-2">{{ t('org.address') }}<Input v-model="form.address" class="mt-1" /></label>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
                     <CardTitle class="text-base">{{ t('org.approval_matrix') }}</CardTitle>
                     <p class="text-sm text-muted-foreground">{{ t('org.approval_matrix_hint', { min: min_persons }) }}</p>
                     <p class="mt-2 text-sm text-muted-foreground">{{ t('org.approval_matrix_wo_note') }}</p>

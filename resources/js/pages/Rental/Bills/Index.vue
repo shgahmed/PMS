@@ -16,6 +16,7 @@ interface Row {
     id: number;
     bill_no: string | null;
     billing_month: string;
+    bill_kind?: string;
     tenant: string | null;
     building: string | null;
     unit_no: string | null;
@@ -65,7 +66,15 @@ const statusClass = (b: Row) =>
         ? 'bg-red-100 text-red-800'
         : ({ paid: 'bg-green-100 text-green-800', partial: 'bg-amber-100 text-amber-800', issued: 'bg-blue-100 text-blue-800', cancelled: 'bg-muted line-through' }[b.status] ?? 'bg-muted');
 
-const canIssueAll = computed(() => props.canGenerate && props.totals.drafts > 0 && f.building_id && f.month && f.month !== 'all');
+const canUseMonth = computed(() => Boolean(f.building_id && f.month && f.month !== 'all'));
+const canGenerateMonthly = computed(() => props.canGenerate && canUseMonth.value);
+const generateMonthly = () => {
+    if (!canGenerateMonthly.value) return;
+    if (confirm(t('bills.confirm_generate_monthly', { month: f.month }))) {
+        router.post(route('rental.bills.generate-monthly'), { building_id: f.building_id, month: f.month }, { preserveScroll: true });
+    }
+};
+const canIssueAll = computed(() => props.canGenerate && props.totals.drafts > 0 && canUseMonth.value);
 const issueAll = () => {
     if (confirm(t('bills.confirm_issue_all', { n: props.totals.drafts }))) {
         router.post(route('rental.bills.issue-all'), { building_id: f.building_id, month: f.month }, { preserveScroll: true });
@@ -82,7 +91,8 @@ const issueAll = () => {
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.bills') }} <span class="text-sm text-muted-foreground">({{ bills.total }})</span></h1>
                 <div class="flex gap-2">
                     <Button v-if="canIssueAll && can('rental.bills.issue_all')" variant="secondary" @click="issueAll">{{ t('bills.issue_all') }} ({{ totals.drafts }})</Button>
-                    <Button v-if="canGenerate && can('rental.bills.generate_drafts')" as-child>
+                    <Button v-if="canGenerateMonthly && can('rental.bills.generate_drafts')" @click="generateMonthly">{{ t('bills.generate_monthly') }}</Button>
+                    <Button v-if="canGenerate && f.status === 'draft' && can('rental.bills.generate_bills')" as-child>
                         <Link :href="route('rental.bills.create')">{{ t('bills.generate') }}</Link>
                     </Button>
                 </div>
@@ -125,7 +135,10 @@ const issueAll = () => {
                                 <td class="px-4 py-2 font-mono text-xs">
                                     <Link :href="route('rental.bills.show', b.id)" class="hover:underline">{{ b.bill_no ?? t('enums.bill_status.draft') }}</Link>
                                 </td>
-                                <td class="px-4 py-2">{{ b.billing_month }}</td>
+                                <td class="px-4 py-2">
+                                    {{ b.billing_month }}
+                                    <span v-if="b.bill_kind === 'advance'" class="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs">{{ t('bills.advance') }}</span>
+                                </td>
                                 <td class="px-4 py-2 font-medium">{{ b.tenant }}</td>
                                 <td class="px-4 py-2">{{ b.building }} · {{ b.unit_no }}</td>
                                 <td class="px-4 py-2">{{ b.due_date }}</td>

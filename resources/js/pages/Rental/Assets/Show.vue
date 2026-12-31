@@ -111,7 +111,7 @@ const statusClass = (s: string) => (s === 'active' ? 'bg-green-100 text-green-80
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <h1 class="text-2xl font-semibold">{{ asset.name }} <span class="ml-1 rounded-full px-2 py-0.5 align-middle text-xs" :class="statusClass(asset.status)">{{ t(`enums.asset_status.${asset.status}`) }}</span></h1>
-                    <p class="text-sm text-muted-foreground">{{ [asset.building, t(`enums.asset_category.${asset.category}`), asset.location].filter(Boolean).join(' · ') }}</p>
+                    <p class="text-sm text-muted-foreground">{{ [asset.building, asset.category_label || asset.category, asset.specification].filter(Boolean).join(' · ') }}</p>
                 </div>
                 <div class="flex gap-2">
                     <Button as-child variant="outline"><Link :href="route('rental.assets.index')">{{ t('common.back') }}</Link></Button>
@@ -124,7 +124,11 @@ const statusClass = (s: string) => (s === 'active' ? 'bg-green-100 text-green-80
                     <div v-if="asset.code"><div class="text-xs text-muted-foreground">{{ t('assets.code') }}</div>{{ asset.code }}</div>
                     <div v-if="asset.brand || asset.model"><div class="text-xs text-muted-foreground">{{ t('assets.brand') }} / {{ t('assets.model') }}</div>{{ [asset.brand, asset.model].filter(Boolean).join(' ') }}</div>
                     <div v-if="asset.serial_no"><div class="text-xs text-muted-foreground">{{ t('assets.serial_no') }}</div>{{ asset.serial_no }}</div>
-                    <div v-if="asset.installed_on"><div class="text-xs text-muted-foreground">{{ t('assets.installed_on') }}</div>{{ asset.installed_on }}</div>
+                    <div v-if="asset.specification"><div class="text-xs text-muted-foreground">{{ t('assets.specification') }}</div>{{ asset.specification }}</div>
+                    <div v-if="asset.installed_on"><div class="text-xs text-muted-foreground">{{ t('assets.purchase_date') }}</div>{{ asset.installed_on }}</div>
+                    <div v-if="asset.purchase_price"><div class="text-xs text-muted-foreground">{{ t('assets.purchase_price') }}</div>{{ asset.purchase_price }}</div>
+                    <div v-if="asset.purchase_order_no"><div class="text-xs text-muted-foreground">{{ t('assets.purchase_requisition') }}</div>{{ asset.purchase_order_no }}</div>
+                    <div v-if="asset.staff_code"><div class="text-xs text-muted-foreground">{{ t('assets.staff_id') }}</div>{{ asset.staff_code }}<span v-if="asset.staff_name"> · {{ asset.staff_name }}</span></div>
                     <div v-if="asset.warranty_until">
                         <div class="text-xs text-muted-foreground">{{ t('assets.warranty_until') }}</div>{{ asset.warranty_until }}
                         <span class="text-xs" :class="asset.in_warranty ? 'text-green-700' : 'text-muted-foreground'"> · {{ asset.in_warranty ? t('assets.in_warranty') : t('assets.warranty_over') }}</span>

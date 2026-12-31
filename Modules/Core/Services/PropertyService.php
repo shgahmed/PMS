@@ -70,13 +70,13 @@ class PropertyService
             $property->update([
                 'code' => $data['code'] ?? $property->code,
                 'name' => $data['name'] ?? $property->name,
-                'address' => $data['address'] ?? $property->address,
-                'area' => $data['area'] ?? $property->area,
+                'address' => array_key_exists('address', $data) ? $data['address'] : $property->address,
+                'area' => array_key_exists('area', $data) ? $data['area'] : $property->area,
                 'ownership_type' => $data['ownership_type'] ?? $property->ownership_type,
                 'lifecycle_status' => $data['lifecycle_status'] ?? $property->lifecycle_status,
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $property->notes,
                 'is_active' => $data['is_active'] ?? $property->is_active,
-                'total_investment_cost' => $data['total_investment_cost'] ?? $property->total_investment_cost,
+                'total_investment_cost' => array_key_exists('total_investment_cost', $data) ? ($data['total_investment_cost'] ?? 0) : $property->total_investment_cost,
             ]);
 
             // kind never changes after create

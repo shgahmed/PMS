@@ -52,7 +52,7 @@ class PermissionCatalog
                 'expenses.view', 'expenses.create', 'expenses.approve',
                 'vendors.manage', 'pettycash.manage',
                 'inventory.manage', 'inventory.receive', 'inventory.issue', 'inventory.count',
-                'staff.manage', 'payroll.manage', 'documents.manage',
+                'staff.manage', 'staff.import', 'staff.export', 'payroll.manage', 'documents.manage',
                 'purchasing.manage', 'approvals.decide',
                 'requisitions.dept', 'requisitions.admin', 'requisitions.mgmt',
                 'attendance.self',
@@ -103,14 +103,14 @@ class PermissionCatalog
                 'income.delete',
                 'assets.edit', 'assets.delete',
                 'messages.whatsapp',
-                'bills.view', 'bills.generate',
+                'bills.view', 'bills.generate', 'invoices.view',
                 'payments.view', 'payments.receive', 'payments.reverse',
                 'due.view',
                 'income.view', 'income.manage',
                 'checklist.view', 'checklist.fill', 'checklist.review', 'checklist.templates',
                 'complaints.view', 'complaints.create', 'complaints.manage',
                 'meters.entry', 'meters.manage',
-                'assets.view', 'assets.manage', 'maintenance.log',
+                'assets.view', 'assets.manage', 'assets.import', 'assets.export', 'maintenance.log',
                 'messages.view', 'messages.send', 'notices.view', 'notices.manage',
                 'reports.view',
             ],
@@ -188,6 +188,47 @@ class PermissionCatalog
         return array_map(fn ($p) => "$module.$p", $list);
     }
 
+    /** Office roles that run the business, as opposed to field staff. */
+    public const MANAGEMENT_ROLES = ['owner', 'general_manager', 'accountant', 'building_manager', 'project_manager', 'investor'];
+
+    /** Field and site roles. */
+    public const STAFF_ROLES = ['caretaker', 'guard', 'cleaner', 'site_engineer', 'store_keeper', 'foreman'];
+
+    /**
+     * Staff, Management or Customer, from the roles a login already has.
+     *
+     * @param  list<string>  $roles
+     */
+    public static function categoryOf(array $roles): string
+    {
+        $roles = array_values($roles);
+        if (count($roles) === 1 && $roles[0] === 'customer_role') {
+            return 'customer';
+        }
+
+        if (array_intersect($roles, self::MANAGEMENT_ROLES)) {
+            return 'management';
+        }
+
+        return 'staff';
+    }
+
+    /** @return list<string> */
+    public static function rolesForCategory(string $category, array $allRoles): array
+    {
+        if ($category === 'customer') {
+            return in_array('customer_role', $allRoles, true) ? ['customer_role'] : [];
+        }
+
+        if ($category === 'management') {
+            return array_values(array_intersect($allRoles, self::MANAGEMENT_ROLES));
+        }
+
+        $custom = array_values(array_diff($allRoles, [...self::MANAGEMENT_ROLES, ...self::STAFF_ROLES, 'customer_role', 'customer']));
+
+        return array_values(array_unique([...array_values(array_intersect($allRoles, self::STAFF_ROLES)), ...$custom]));
+    }
+
     /** @return array<string, list<string>> role => full permission names */
     public static function roles(): array
     {
@@ -230,7 +271,7 @@ class PermissionCatalog
 
             'accountant' => array_merge(
                 self::module('core', ['reports.view', 'audit.view', 'expenses.view', 'expenses.create', 'expenses.approve', 'vendors.manage', 'pettycash.manage', 'staff.manage', 'payroll.manage', 'purchasing.manage', 'approvals.decide', 'requisitions.admin', 'requisitions.mgmt', 'ledger.view', 'ledger.manage', 'ledger.close', 'budget.view', 'vault.view', 'properties.view']),
-                self::module('rental', ['leases.view', 'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'payments.reverse', 'due.view', 'income.view', 'income.manage', 'reports.view', 'messages.view']),
+                self::module('rental', ['leases.view', 'bills.view', 'invoices.view', 'bills.generate', 'payments.view', 'payments.receive', 'payments.reverse', 'due.view', 'income.view', 'income.manage', 'reports.view', 'messages.view']),
                 self::module('construction', ['budget.view', 'materials.view', 'workorders.view', 'labour.view', 'reports.view']),
             ),
 
@@ -239,10 +280,10 @@ class PermissionCatalog
                     'properties.import_land', 'properties.export_land', 'properties.import_vehicle', 'properties.export_vehicle', 'properties.import_machine', 'properties.export_machine']),
                 self::module('rental', [
                     'buildings.view', 'buildings.import', 'buildings.export', 'units.view', 'tenants.view', 'tenants.manage', 'tenants.import', 'tenants.export', 'leases.view', 'leases.manage',
-                    'bills.view', 'bills.generate', 'payments.view', 'payments.receive', 'due.view', 'income.view', 'income.manage',
+                    'bills.view', 'invoices.view', 'bills.generate', 'payments.view', 'payments.receive', 'due.view', 'income.view', 'income.manage',
                     'checklist.view', 'checklist.fill', 'checklist.review', 'checklist.templates',
                     'complaints.view', 'complaints.create', 'complaints.manage', 'meters.entry', 'meters.manage',
-                    'assets.view', 'assets.manage', 'maintenance.log', 'reports.view',
+                    'assets.view', 'assets.manage', 'assets.import', 'assets.export', 'maintenance.log', 'reports.view',
                     'messages.view', 'messages.send', 'notices.view', 'notices.manage',
                 ]),
             ),
@@ -250,9 +291,9 @@ class PermissionCatalog
             'caretaker' => array_merge(
                 self::module('core', ['expenses.view', 'expenses.create', 'attendance.self', 'properties.units']),
                 self::module('rental', [
-                    'units.view', 'tenants.view', 'leases.view', 'bills.view', 'payments.view', 'payments.receive',
+                    'units.view', 'tenants.view', 'leases.view', 'bills.view', 'invoices.view', 'payments.view', 'payments.receive',
                     'checklist.view', 'checklist.fill', 'complaints.view', 'complaints.create', 'meters.entry',
-                    'assets.view', 'maintenance.log', 'notices.view',
+                    'assets.view', 'assets.export', 'maintenance.log', 'notices.view',
                 ]),
             ),
 
@@ -285,7 +326,7 @@ class PermissionCatalog
             'customer_role' => array_merge(
                 self::module('core', ['dashboard.view', 'dashboard.notices', 'dashboard.complaints']),
                 self::module('rental', [
-                    'bills.view', 'bills.pay', 'payments.view', 'due.view', 'leases.view',
+                    'bills.view', 'invoices.view', 'bills.pay', 'payments.view', 'due.view', 'leases.view',
                     'notices.view', 'complaints.view', 'complaints.create',
                 ]),
             ),

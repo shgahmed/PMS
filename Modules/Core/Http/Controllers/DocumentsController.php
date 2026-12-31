@@ -3,39 +3,25 @@
 namespace Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Modules\Core\Models\VaultDocument;
 use Modules\Core\Models\VendorContract;
 
 /**
- * Documents hub: one place to open the vault by type, see renewals due, and jump to
- * tenant KYC papers and vendor contracts. The vault itself stays the store of files.
+ * The documents live in the vault, so anyone who may see it goes straight there.
+ * People holding only the older "documents.manage" permission keep their shortcuts to tenant papers and vendor contracts.
  */
 class DocumentsController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->can('core.vault.view') || $user->can('core.documents.manage'), 403);
-
-        $attention = $user->can('core.vault.view')
-            ? VaultDocument::attentionFor($user)
-            : ['expired' => 0, 'expiring' => 0];
-
-        $byGroup = [];
         if ($user->can('core.vault.view')) {
-            $docs = VaultDocument::query()->visibleTo($user)->get(['id', 'category', 'expires_on', 'remind_days', 'renewal_fee']);
-            foreach (VaultDocument::GROUPS as $group => $cats) {
-                $subset = $docs->whereIn('category', $cats);
-                $byGroup[$group] = [
-                    'total' => $subset->count(),
-                    'attention' => $subset->filter(fn (VaultDocument $d) => in_array($d->state(), ['expired', 'expiring'], true))->count(),
-                    'fees' => (float) $subset->sum(fn (VaultDocument $d) => (float) ($d->renewal_fee ?? 0)),
-                ];
-            }
+            return redirect()->route('core.vault.index');
         }
+        abort_unless($user->can('core.documents.manage'), 403);
 
         $contracts = null;
         if ($user->can('core.vendors.manage')) {
@@ -56,15 +42,10 @@ class DocumentsController extends Controller
         }
 
         return Inertia::render('Core/Documents/Index', [
-            'attention' => $attention,
-            'byGroup' => $byGroup,
             'contracts' => $contracts,
             'tenantPending' => $tenantPending,
-            'canVault' => $user->can('core.vault.view'),
-            'canManage' => $user->can('core.vault.manage'),
             'canContracts' => $user->can('core.vendors.manage'),
             'canTenants' => (bool) (config('cpms.modules.rental') && $user->can('rental.tenants.view')),
-            'warnDays' => (int) config('cpms.documents.warn_days', 30),
         ]);
     }
 }

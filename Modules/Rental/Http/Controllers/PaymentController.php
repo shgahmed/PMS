@@ -61,6 +61,7 @@ class PaymentController
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
             'methods' => $this->master->codes(MasterItem::TYPE_RENT_PAYMENT_METHOD),
             'canReceive' => $request->user()->can('rental.payments.receive'),
+            'canMake' => \Modules\Rental\Support\CustomerAccess::canMakePayment($request->user()),
         ]);
     }
 
@@ -86,7 +87,7 @@ class PaymentController
                     ->with('unit:id,unit_no')
                     ->orderBy('due_date')->orderBy('id')->get()
                     ->map(fn (Bill $b) => [
-                        'id' => $b->id, 'bill_no' => $b->bill_no, 'billing_month' => $b->billing_month, 'unit_no' => $b->unit?->unit_no,
+                        'id' => $b->id, 'bill_no' => $b->bill_no, 'billing_month' => $b->billing_month, 'bill_kind' => $b->bill_kind, 'unit_no' => $b->unit?->unit_no,
                         'due_date' => $b->due_date->toDateString(), 'balance' => $b->balance, 'overdue' => $b->isOverdue(),
                     ]);
             }
@@ -125,11 +126,13 @@ class PaymentController
     {
         $this->authorizeBuilding($request, $payment->building_id);
         abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $payment->tenant_id), 403);
-        $payment->load(['tenant:id,name,phone', 'building:id,name,address', 'collector:id,name', 'allocations.bill:id,bill_no,billing_month,unit_id']);
+        $payment->load(['tenant:id,name,phone', 'building:id,name,address', 'collector:id,name', 'reviewer:id,name', 'allocations.bill:id,bill_no,billing_month,unit_id']);
 
         return Inertia::render('Rental/Payments/Show', [
             'payment' => [
-                ...$payment->only(['id', 'receipt_no', 'amount', 'allocated_amount', 'advance_credit', 'method', 'ref_no', 'note', 'status', 'reversed_reason']),
+                ...$payment->only(['id', 'receipt_no', 'amount', 'allocated_amount', 'advance_credit', 'method', 'ref_no', 'note', 'status', 'reversed_reason', 'review_note']),
+                'reviewed_at' => $payment->reviewed_at?->toDateTimeString(),
+                'reviewer' => $payment->reviewer?->name,
                 'date' => $payment->date->toDateString(),
                 'tenant' => $payment->tenant?->only(['id', 'name', 'phone']),
                 'building' => $payment->building?->only(['id', 'name', 'address']),
@@ -140,7 +143,50 @@ class PaymentController
                 ]),
             ],
             'canReverse' => $request->user()->can('rental.payments.reverse'),
+            'canReview' => $payment->status === Payment::PENDING && ! \Modules\Rental\Support\CustomerAccess::only($request->user())
+                && $request->user()->can('rental.payments.receive'),
+            'canApprove' => $request->user()->can('rental.payments.approve_customer_payment'),
+            'canReject' => $request->user()->can('rental.payments.reject_customer_payment'),
         ]);
+    }
+
+    /** Staff approve a customer payment: the receipt is made and the bills are paid. */
+    public function approve(Request $request, Payment $payment): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $payment->building_id);
+
+        try {
+            $payment = $this->payments->approve($payment, $request->user());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        $this->tellCustomer($payment, 'payment_approved', 'warn', ['amount' => number_format((float) $payment->amount, 2), 'receipt' => $payment->receipt_no]);
+
+        return back()->with('success', 'Payment approved. Receipt '.$payment->receipt_no.' issued.');
+    }
+
+    /** Staff turn down a customer payment. */
+    public function reject(Request $request, Payment $payment): RedirectResponse
+    {
+        $this->authorizeBuilding($request, $payment->building_id);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+
+        $this->payments->reject($payment, $data['reason'], $request->user());
+        $this->tellCustomer($payment->fresh(), 'payment_rejected', 'critical', ['amount' => number_format((float) $payment->amount, 2), 'reason' => $data['reason']]);
+
+        return back()->with('success', 'Payment rejected.');
+    }
+
+    /** @param  array<string, string>  $params */
+    private function tellCustomer(Payment $payment, string $kind, string $level, array $params): void
+    {
+        $userId = (int) ($payment->tenant()->value('user_id') ?: $payment->submitted_by);
+        $customer = $userId > 0 ? \App\Models\User::query()->whereKey($userId)->where('is_active', true)->first() : null;
+
+        $customer?->notify(new \Modules\Core\Notifications\Alert(
+            $kind, $level, $params, '/rental/payments/'.$payment->id, $kind.':'.$payment->id, $payment->building_id,
+        ));
     }
 
     public function reverse(Request $request, Payment $payment): RedirectResponse

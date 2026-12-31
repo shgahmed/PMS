@@ -6,6 +6,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Rental\Models\Bill;
 use Modules\Rental\Models\DepositTransaction;
 use Modules\Rental\Models\Lease;
 use Modules\Rental\Models\Tenant;
@@ -66,6 +67,180 @@ class LeaseService
         });
     }
 
+    /** Whether the unit, tenant and start date may still change: nothing billed or paid yet, and not a renewal. */
+    public function partiesEditable(Lease $lease): bool
+    {
+        return ! $lease->parent_lease_id
+            && ! Bill::query()->where('lease_id', $lease->id)->exists()
+            && ! $lease->deposits()->exists();
+    }
+
+    /**
+     * Correct a running or draft lease. Bills already made are not touched; a new rent on a
+     * billed lease goes into the rent history.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Lease $lease, array $data, User $user): Lease
+    {
+        return DB::transaction(function () use ($lease, $data, $user) {
+            $lease = Lease::query()->lockForUpdate()->findOrFail($lease->id);
+            if (! in_array($lease->status, ['draft', ...Lease::HOLDING], true)) {
+                $this->fail('status', 'A finished lease cannot be edited.');
+            }
+
+            $free = $this->partiesEditable($lease);
+            $unitId = (int) ($data['unit_id'] ?? $lease->unit_id);
+            $tenantId = (int) ($data['tenant_id'] ?? $lease->tenant_id);
+            $start = Carbon::parse($data['start_date'] ?? $lease->start_date)->startOfDay();
+            $end = Carbon::parse($data['end_date'])->startOfDay();
+            $startChanged = ! $start->isSameDay($lease->start_date);
+
+            if (! $free) {
+                foreach (['unit_id' => $unitId !== (int) $lease->unit_id, 'tenant_id' => $tenantId !== (int) $lease->tenant_id, 'start_date' => $startChanged] as $field => $changed) {
+                    if ($changed) {
+                        $this->fail($field, 'This cannot be changed once the lease has bills or deposits, or is a renewal.');
+                    }
+                }
+            }
+            if ($end->lte($start)) {
+                $this->fail('end_date', 'End date must be after the start date.');
+            }
+            $lastBilled = Bill::query()->where('lease_id', $lease->id)->where('status', '!=', 'cancelled')->max('billing_month');
+            if ($lastBilled && ! $end->isSameDay($lease->end_date) && $end->format('Y-m') < $lastBilled) {
+                $this->fail('end_date', "A bill already exists for {$lastBilled}. The end date cannot be before that month.");
+            }
+            if ($tenantId !== (int) $lease->tenant_id && Tenant::findOrFail($tenantId)->blacklisted) {
+                $this->fail('tenant_id', 'This tenant is blacklisted.');
+            }
+
+            $status = $lease->status;
+            if ($status === 'draft' && ($data['status'] ?? 'draft') === 'active') {
+                $status = 'active';
+            } elseif ($status === 'expired' && $end->gte(today())) {
+                $status = 'active';
+            }
+
+            $unit = Unit::withTrashed()->lockForUpdate()->findOrFail($unitId);
+            $moved = $unitId !== (int) $lease->unit_id;
+            if (in_array($status, Lease::HOLDING, true) && ($moved || $lease->status === 'draft')) {
+                // A renewal draft's unit is still held from the earlier lease.
+                $this->assertUnitAvailable($unit, $lease->parent_lease_id ? $lease : null);
+                if ($moved && $lease->isHolding()) {
+                    $this->release((int) $lease->unit_id);
+                }
+                $this->occupy($unit);
+            }
+
+            $cycle = (int) $data['increment_cycle_months'];
+            $next = $lease->next_increment_date;
+            if ((float) $data['increment_pct'] <= 0) {
+                $next = null;
+            } elseif ($startChanged || ! $next || $cycle !== (int) $lease->increment_cycle_months) {
+                $next = $start->copy()->addMonths($cycle);
+                // A correction must not set off a run of back-dated increments.
+                while ($lease->status !== 'draft' && $next->lte(today())) {
+                    $next->addMonths($cycle);
+                }
+            }
+
+            $newRent = round((float) $data['rent'], 2);
+            $rentChanged = $newRent !== round((float) $lease->rent, 2);
+            $history = Bill::query()->where('lease_id', $lease->id)->exists() || $lease->rentChanges()->exists();
+
+            $lease->update([
+                'unit_id' => $unitId,
+                'building_id' => $unit->building_id,
+                'tenant_id' => $tenantId,
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+                'status' => $status,
+                'next_increment_date' => $next?->format('Y-m-d'),
+                'rent' => $rentChanged && ! $history ? $newRent : $lease->rent,
+            ] + collect($data)->only([
+                'service_charge', 'advance_amount', 'advance_adjust_rule', 'increment_pct', 'increment_cycle_months',
+                'due_day', 'grace_days', 'notice_period_days', 'late_fee_rule', 'doc_url',
+            ])->all());
+
+            if ($rentChanged && $history) {
+                // Bills read the rent of the first of the month, so start there unless a later change is in force.
+                $from = today()->startOfMonth()->max($start);
+                $latest = $lease->rentChanges()->whereDate('effective_on', '<=', today()->toDateString())->max('effective_on');
+                if ($latest) {
+                    $from = $from->max(Carbon::parse($latest)->startOfDay());
+                }
+                $this->changeRent($lease, $newRent, $from->format('Y-m-d'), 'Edited on the lease form', $user);
+            }
+
+            return $lease->fresh();
+        });
+    }
+
+    /** Why a lease cannot be deleted, or null when it can. */
+    public function deleteBlocker(Lease $lease): ?string
+    {
+        if (Lease::query()->where('parent_lease_id', $lease->id)->exists()) {
+            return 'This lease was renewed. Delete the renewal first.';
+        }
+        if ($lease->settlement()->exists()) {
+            return 'This lease has a move-out settlement and cannot be deleted.';
+        }
+        if (Bill::query()->where('lease_id', $lease->id)->exists()) {
+            return Bill::query()->where('lease_id', $lease->id)->where('status', '!=', 'draft')->exists()
+                ? 'This lease has issued bills and cannot be deleted. Use move-out or terminate instead.'
+                : 'This lease has draft bills. Discard them first, then delete the lease.';
+        }
+        $carried = $this->carriedIn($lease);
+        if ($lease->deposits()->when($carried, fn ($q) => $q->whereKeyNot($carried->id))->exists()) {
+            return 'This lease has deposit entries and cannot be deleted. Use move-out or terminate instead.';
+        }
+
+        return null;
+    }
+
+    /** Remove a lease entered by mistake. Deleting a renewal brings the earlier lease back. */
+    public function delete(Lease $lease): void
+    {
+        DB::transaction(function () use ($lease) {
+            $lease = Lease::query()->lockForUpdate()->findOrFail($lease->id);
+            if ($blocker = $this->deleteBlocker($lease)) {
+                $this->fail('lease', $blocker);
+            }
+
+            $parent = $lease->parent_lease_id ? Lease::query()->lockForUpdate()->find($lease->parent_lease_id) : null;
+            if ($parent && ($in = $this->carriedIn($lease))) {
+                $parent->deposits()->where('type', 'adjusted')->where('method', 'transfer')
+                    ->where('note', "Carried to {$lease->lease_no}")->get()->each->delete();
+                $in->delete();
+            }
+
+            $lease->rentChanges()->get()->each->delete();
+            $lease->charges()->get()->each->delete();
+            $lease->delete();
+
+            if ($parent) {
+                $parent->update(['status' => $parent->end_date->lt(today()) ? 'expired' : 'active']);
+            } elseif ($lease->isHolding()) {
+                $this->release((int) $lease->unit_id);
+            }
+        });
+    }
+
+    private function carriedIn(Lease $lease): ?DepositTransaction
+    {
+        $parentNo = $lease->parent_lease_id ? Lease::query()->whereKey($lease->parent_lease_id)->value('lease_no') : null;
+
+        return $parentNo
+            ? $lease->deposits()->where('type', 'received')->where('method', 'transfer')->where('note', "Carried from {$parentNo}")->first()
+            : null;
+    }
+
+    private function release(int $unitId): void
+    {
+        Unit::query()->whereKey($unitId)->where('status', 'occupied')->first()
+            ?->update(['status' => 'vacant', 'vacant_since' => today()->toDateString()]);
+    }
+
     public function activate(Lease $lease): Lease
     {
         return DB::transaction(function () use ($lease) {
@@ -123,7 +298,12 @@ class LeaseService
                 $this->fail('amount', 'Amount exceeds the deposit currently held.');
             }
 
-            return $lease->deposits()->create($data + ['created_by' => $user->id]);
+            $deposit = $lease->deposits()->create($data + ['created_by' => $user->id]);
+            if (($data['type'] ?? '') === 'received') {
+                app(AdvanceBillService::class)->settleFromHeld($lease->fresh(), $user);
+            }
+
+            return $deposit;
         });
     }
 

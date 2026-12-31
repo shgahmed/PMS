@@ -15,7 +15,9 @@ const { can: canPermission } = usePermission();
 
 const props = defineProps<{
     buildings: { id: number; name: string }[];
-    units: { id: number; building_id: number; unit_no: string }[];
+    floors: { id: number; building_id: number; name: string; level_no: number }[];
+    units: { id: number; building_id: number; floor_id: number; unit_no: string }[];
+    tenants: { id: number; name: string; unit_id: number }[];
     assignees: { id: number; name: string; building_ids: number[] }[];
     categories: string[];
     priorities: string[];
@@ -32,7 +34,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 
 const form = useForm({
     building_id: (props.buildings.length === 1 ? props.buildings[0].id : '') as number | string,
+    floor_id: '' as number | string,
     unit_id: '' as number | string,
+    tenant_id: '' as number | string,
     category: 'plumbing',
     priority: 'normal',
     title: '',
@@ -41,13 +45,31 @@ const form = useForm({
     photo: null as File | null,
 });
 
-const unitsHere = computed(() => props.units.filter((u) => u.building_id === Number(form.building_id)));
+const floorsHere = computed(() => props.floors.filter((f) => f.building_id === Number(form.building_id)));
+const unitsHere = computed(() => props.units.filter((u) => u.floor_id === Number(form.floor_id)));
+const tenantsHere = computed(() => props.tenants.filter((tenant) => tenant.unit_id === Number(form.unit_id)));
 const peopleHere = computed(() => props.assignees.filter((a) => a.building_ids.includes(Number(form.building_id))));
 watch(
     () => form.building_id,
     () => {
+        form.floor_id = '';
         form.unit_id = '';
+        form.tenant_id = '';
         form.assigned_to = '';
+    },
+);
+watch(
+    () => form.floor_id,
+    () => {
+        form.unit_id = '';
+        form.tenant_id = '';
+    },
+);
+watch(
+    () => form.unit_id,
+    () => {
+        const matches = tenantsHere.value;
+        form.tenant_id = matches.length === 1 ? matches[0].id : '';
     },
 );
 
@@ -69,9 +91,19 @@ const submit = () => form.post(route('rental.complaints.store'), { forceFormData
                             <option v-for="b in buildings" :key="b.id" :value="b.id">{{ b.name }}</option>
                         </FormSelect>
                     </FormField>
-                    <FormField :label="t('complaints.where')" for="unit_id" :error="form.errors.unit_id">
-                        <FormSelect id="unit_id" v-model="form.unit_id" :placeholder="t('complaints.common_area')">
+                    <FormField :label="t('units.floor')" for="floor_id" :error="form.errors.floor_id">
+                        <FormSelect id="floor_id" v-model="form.floor_id" :placeholder="t('common.select')" :disabled="!form.building_id">
+                            <option v-for="f in floorsHere" :key="f.id" :value="f.id">{{ f.name }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('units.unit_no')" for="unit_id" :error="form.errors.unit_id">
+                        <FormSelect id="unit_id" v-model="form.unit_id" :placeholder="t('complaints.common_area')" :disabled="!form.floor_id">
                             <option v-for="u in unitsHere" :key="u.id" :value="u.id">{{ u.unit_no }}</option>
+                        </FormSelect>
+                    </FormField>
+                    <FormField :label="t('complaints.tenant')" for="tenant_id" :error="form.errors.tenant_id">
+                        <FormSelect id="tenant_id" v-model="form.tenant_id" :placeholder="t('common.select')" :disabled="!form.unit_id">
+                            <option v-for="tenant in tenantsHere" :key="tenant.id" :value="tenant.id">{{ tenant.name }}</option>
                         </FormSelect>
                     </FormField>
                     <FormField :label="t('complaints.category')" for="category" :error="form.errors.category">

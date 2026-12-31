@@ -14,6 +14,7 @@ class NumberSeries
     private const DEFAULTS = [
         'invoice' => ['prefix' => 'INV-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'receipt' => ['prefix' => 'RC-', 'padding' => 5, 'reset_cycle' => 'yearly'],
+        'payment_request' => ['prefix' => 'PRQ-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'voucher' => ['prefix' => 'EXP-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'complaint' => ['prefix' => 'CMP-', 'padding' => 5, 'reset_cycle' => 'yearly'],
         'staff' => ['prefix' => 'EMP-', 'padding' => 4, 'reset_cycle' => 'never'],
@@ -65,6 +66,59 @@ class NumberSeries
             $infix = $period && $series->reset_cycle !== 'never' ? $period.'-' : '';
 
             return $series->prefix.$infix.str_pad((string) $next, $series->padding, '0', STR_PAD_LEFT);
+        });
+    }
+
+    public function peek(string $code, ?\DateTimeInterface $date = null): string
+    {
+        $date ??= now();
+        $series = Series::query()->where('code', $code)->whereNull('building_id')->first();
+        $defaults = self::DEFAULTS[$code] ?? ['prefix' => strtoupper($code).'-', 'padding' => 4, 'reset_cycle' => 'never'];
+        $prefix = $series->prefix ?? $defaults['prefix'];
+        $padding = $series->padding ?? $defaults['padding'];
+        $reset = $series->reset_cycle ?? $defaults['reset_cycle'];
+        $period = match ($reset) {
+            'monthly' => $date->format('Y-m'),
+            'yearly' => $date->format('Y'),
+            default => null,
+        };
+        $last = 0;
+        if ($series) {
+            $last = (int) (DB::table('core_number_counters')->where('series_id', $series->id)->where('period', $period ?? '')->value('last_number') ?? 0);
+        }
+        $infix = $period && $reset !== 'never' ? $period.'-' : '';
+
+        return $prefix.$infix.str_pad((string) ($last + 1), $padding, '0', STR_PAD_LEFT);
+    }
+
+    /** Keep the staff counter at least as high as a typed EMP number, so the next auto ID does not repeat it. */
+    public function remember(string $code, string $value): void
+    {
+        $defaults = self::DEFAULTS[$code] ?? ['prefix' => strtoupper($code).'-'];
+        $series = Series::query()->where('code', $code)->whereNull('building_id')->first()
+            ?? Series::create(['code' => $code] + $defaults)->fresh();
+        $prefix = (string) $series->prefix;
+        if ($prefix === '' || ! str_starts_with($value, $prefix)) {
+            return;
+        }
+        $number = (int) substr($value, strlen($prefix));
+        if ($number < 1) {
+            return;
+        }
+
+        DB::transaction(function () use ($series, $number) {
+            $counter = DB::table('core_number_counters')->where('series_id', $series->id)->where('period', '')->lockForUpdate()->first();
+            $last = (int) ($counter->last_number ?? 0);
+            if ($number <= $last) {
+                return;
+            }
+            if ($counter) {
+                DB::table('core_number_counters')->where('id', $counter->id)->update(['last_number' => $number, 'updated_at' => now()]);
+            } else {
+                DB::table('core_number_counters')->insert(['series_id' => $series->id, 'period' => '', 'last_number' => $number, 'created_at' => now(), 'updated_at' => now()]);
+            }
+            $series->last_number = $number;
+            $series->save();
         });
     }
 }

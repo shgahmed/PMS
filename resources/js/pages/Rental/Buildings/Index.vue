@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePermission } from '@/composables/usePermission';
 const { can } = usePermission();
+import DocumentQuickActions, { type QuickDocument } from '@/components/DocumentQuickActions.vue';
 import ImportExportButtons from '@/components/ImportExportButtons.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,6 +23,8 @@ interface Row {
     units_total: number;
     units_occupied: number;
     units_vacant: number;
+    documents: QuickDocument[];
+    documents_zip_url: string | null;
 }
 
 defineProps<{ buildings: Row[]; canManage: boolean; canImport?: boolean; canExport?: boolean }>();
@@ -60,6 +63,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
                                 <th class="px-4 py-2 text-right">{{ t('buildings.units') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('buildings.occupied') }}</th>
                                 <th class="px-4 py-2 text-right">{{ t('buildings.vacant') }}</th>
+                                <th class="px-4 py-2">{{ t('props.documents') }}</th>
                                 <th class="px-4 py-2">{{ t('common.status') }}</th>
                             </tr>
                         </thead>
@@ -74,10 +78,18 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
                                 <td class="px-4 py-2 text-right">{{ b.units_total }}</td>
                                 <td class="px-4 py-2 text-right">{{ b.units_occupied }}</td>
                                 <td class="px-4 py-2 text-right">{{ b.units_vacant }}</td>
+                                <td class="px-4 py-2">
+                                    <DocumentQuickActions
+                                        :title="b.name"
+                                        :documents="b.documents"
+                                        :zip-url="b.documents_zip_url"
+                                        :can-download="can('rental.buildings.document_download')"
+                                    />
+                                </td>
                                 <td class="px-4 py-2">{{ t(`enums.lifecycle.${b.lifecycle_status}`) }}</td>
                             </tr>
                             <tr v-if="buildings.length === 0">
-                                <td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
+                                <td colspan="9" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
                             </tr>
                         </tbody>
                     </table>

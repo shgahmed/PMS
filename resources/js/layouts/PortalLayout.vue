@@ -2,14 +2,16 @@
 import FlashMessages from '@/components/FlashMessages.vue';
 import InstallPrompt from '@/components/InstallPrompt.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
+import PrintPad from '@/components/PrintPad.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { FileText, Home, LogOut, MessageSquareWarning, Receipt, Wallet } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
-const page = usePage<{ portalTenant: { id: number; name: string } | null; name: string }>();
+const page = usePage<{ portalTenant: { id: number; name: string } | null; portalAlerts: { id: string; ticket: string; title: string }[]; name: string }>();
 const tenant = computed(() => page.props.portalTenant);
+const closedAlerts = computed(() => page.props.portalAlerts ?? []);
 
 const tabs = computed(() => [
     { key: 'home', href: route('portal.home'), icon: Home, label: t('portal.nav.home'), active: route().current('portal.home') },
@@ -45,7 +47,13 @@ const logout = () => router.post(route('portal.logout'));
         </header>
 
         <main class="mx-auto max-w-4xl">
+            <PrintPad />
             <FlashMessages />
+            <div v-for="alert in closedAlerts" :key="alert.id" class="mx-auto max-w-4xl px-4 pt-4">
+                <Link :href="route('portal.complaints')" class="block rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
+                    {{ t('portal.closed_notice', { ticket: alert.ticket }) }}
+                </Link>
+            </div>
             <div class="flex flex-col gap-4 p-4"><slot /></div>
         </main>
 

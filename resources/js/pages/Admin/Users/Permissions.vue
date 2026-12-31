@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AdminTabs from '@/components/AdminTabs.vue';
+import UserRoleAssign from '@/components/UserRoleAssign.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -12,7 +13,9 @@ import { useI18n } from 'vue-i18n';
 type State = 'inherit' | 'allow' | 'deny';
 
 const props = defineProps<{
-    target: { id: number; name: string; email: string; roles: string[]; is_owner: boolean; is_self: boolean };
+    target: { id: number; name: string; email: string; roles: string[]; is_owner: boolean; is_self: boolean; category?: string };
+    assignableRoles?: string[];
+    viewerIsOwner?: boolean;
     matrix: ModuleGroup[];
     fromRoles: string[];
     allow: string[];
@@ -108,6 +111,7 @@ const chip = (name: string) => {
                     </div>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-5">
+                    <UserRoleAssign :user="target" :roles="assignableRoles ?? []" :viewer-is-owner="viewerIsOwner" :dirty="dirty" />
                     <p v-if="target.is_owner" class="rounded-md bg-muted p-3 text-sm">{{ t('perm.owner_note') }}</p>
                     <p v-else-if="target.is_self" class="rounded-md bg-muted p-3 text-sm">{{ t('perm.self_note') }}</p>
                     <p v-else class="text-sm text-muted-foreground">{{ t('perm.user_hint') }}</p>

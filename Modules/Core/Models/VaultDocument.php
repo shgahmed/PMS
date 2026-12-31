@@ -22,7 +22,7 @@ class VaultDocument extends Model
     ];
 
     /**
-     * Sidebar / hub buckets → category list.
+     * Summary buckets on the documents page → category list.
      *
      * @var array<string, list<string>>
      */
@@ -32,6 +32,26 @@ class VaultDocument extends Model
         'amc' => ['amc', 'fire_safety', 'lift_certificate', 'insurance'],
         'agreements' => ['agreement', 'tenant_agreement', 'utility'],
     ];
+
+    /** Bucket for "other" and for categories people added themselves in Master Data. */
+    public const OTHER_GROUP = 'other';
+
+    /** @return list<string> */
+    public static function groupKeys(): array
+    {
+        return [...array_keys(self::GROUPS), self::OTHER_GROUP];
+    }
+
+    public static function groupOf(string $category): string
+    {
+        foreach (self::GROUPS as $group => $categories) {
+            if (in_array($category, $categories, true)) {
+                return $group;
+            }
+        }
+
+        return self::OTHER_GROUP;
+    }
 
     /** Largest file, in kilobytes. */
     public const MAX_KB = 15360;

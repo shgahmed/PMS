@@ -14,8 +14,8 @@ interface PreviewRow {
 }
 
 const props = defineProps<{
-    type: 'units' | 'tenants' | 'buildings' | 'land' | 'vehicle' | 'machine';
-    routePrefix: 'rental.import' | 'core.import';
+    type: 'units' | 'tenants' | 'buildings' | 'land' | 'vehicle' | 'machine' | 'assets' | 'staff';
+    routePrefix: 'rental.import' | 'core.import' | 'rental.assets.import' | 'core.staff.import';
     columns: { name: string; required: boolean; example: string }[];
     preview: { token: string; missing: string[]; unknown: string[]; ok: number; bad: number; rows: PreviewRow[] } | null;
     problem: string | null;
@@ -28,16 +28,22 @@ const listRoute = computed(() => {
     if (props.type === 'units') return 'rental.units.index';
     if (props.type === 'tenants') return 'rental.tenants.index';
     if (props.type === 'buildings') return 'rental.buildings.index';
+    if (props.type === 'assets') return 'rental.assets.index';
+    if (props.type === 'staff') return 'core.staff.create';
     return 'core.properties.index';
 });
+const excelFile = computed(() => props.type === 'assets' || props.type === 'staff');
 const backHref = computed(() => {
-    if (['land', 'vehicle', 'machine'].includes(props.type)) return route('core.properties.create', { kind: props.type });
+    if (['vehicle', 'machine'].includes(props.type)) return route('core.properties.create', { kind: props.type });
     return route(listRoute.value);
 });
-const importRoute = (name: string, params: Record<string, string> = {}) => route(`${props.routePrefix}.${name}`, { type: props.type, ...params });
+const importRoute = (name: string, params: Record<string, string> = {}) =>
+    excelFile.value ? route(`${props.routePrefix}.${name}`, params) : route(`${props.routePrefix}.${name}`, { type: props.type, ...params });
 const title = computed(() => t(`import.title_${props.type}`));
 const backLabel = computed(() => {
     if (props.type === 'buildings') return t('nav.rental.buildings');
+    if (props.type === 'assets') return t('nav.rental.assets');
+    if (props.type === 'staff') return t('nav.core.staff');
     if (['land', 'vehicle', 'machine'].includes(props.type)) return t('props.title');
     return t(`nav.rental.${props.type}`);
 });
@@ -70,7 +76,7 @@ const startOver = () => router.get(importRoute('show'));
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <h1 class="text-2xl font-semibold">{{ title }}</h1>
-                    <p class="text-sm text-muted-foreground">{{ t('import.subtitle', { max: maxRows }) }}</p>
+                    <p class="text-sm text-muted-foreground">{{ excelFile ? t('import.subtitle_excel', { max: maxRows }) : t('import.subtitle', { max: maxRows }) }}</p>
                 </div>
                 <Button as-child variant="outline"><Link :href="backHref">{{ t('common.back') }}</Link></Button>
             </div>
@@ -87,12 +93,12 @@ const startOver = () => router.get(importRoute('show'));
                             <a :href="importRoute('template')" class="underline">{{ t('import.download') }}</a>
                             {{ t('import.fill_hint') }}
                         </li>
-                        <li>{{ t('import.save_hint') }}</li>
+                        <li>{{ excelFile ? t('import.save_hint_excel') : t('import.save_hint') }}</li>
                         <li>{{ t('import.upload_hint') }}</li>
                     </ol>
 
                     <form class="flex flex-wrap items-center gap-3" @submit.prevent="upload">
-                        <input type="file" accept=".csv,text/csv,text/plain" class="text-sm" @change="form.file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+                        <input type="file" :accept="excelFile ? '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv' : '.csv,text/csv,text/plain'" class="text-sm" @change="form.file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
                         <Button type="submit" :disabled="!form.file || form.processing">{{ t('import.check') }}</Button>
                     </form>
 

@@ -78,9 +78,6 @@ const statusClass = (s: string) =>
             <div class="flex items-center justify-between">
                 <h1 class="text-2xl font-semibold">{{ t('nav.rental.leases') }} <span class="text-sm text-muted-foreground">({{ leases.total }})</span></h1>
                 <div class="flex gap-2">
-                    <Button v-if="can('rental.leases.renewals')" as-child variant="outline">
-                        <Link :href="route('rental.leases.renewals')">{{ t('nav.rental.renewals') }}</Link>
-                    </Button>
                     <Button v-if="can('rental.leases.add')" as-child>
                         <Link :href="route('rental.leases.create')">{{ t('leases.add') }}</Link>
                     </Button>

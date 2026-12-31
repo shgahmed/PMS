@@ -2,6 +2,7 @@
 import { usePermission } from '@/composables/usePermission';
 const { can } = usePermission();
 import FormField from '@/components/FormField.vue';
+import StatusWatermark from '@/components/StatusWatermark.vue';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,8 +17,8 @@ const props = defineProps<{
     bill: Record<string, any>;
     allocations: { id: number; amount: string; payment_id: number; receipt_no: string; date: string; method: string; status: string }[];
     canGenerate: boolean;
-    canReceive: boolean;
     canPay?: boolean;
+    canRequestPay?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -32,13 +33,22 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 });
 const pageErrors = computed(() => Object.values((page.props.errors ?? {}) as Record<string, string>));
 
-const draftForm = useForm({ discount: props.bill.discount, due_date: props.bill.due_date, notes: props.bill.notes ?? '' });
+const draftForm = useForm({
+    discount: props.bill.discount,
+    due_date: props.bill.due_date,
+    notes: props.bill.notes ?? '',
+    items: (props.bill.items ?? []).map((item: { id: number; amount: string }) => ({ id: item.id, amount: item.amount })),
+});
 const saveDraft = () => draftForm.put(route('rental.bills.update', b.value.id), { preserveScroll: true });
 const refreshUtilities = () => router.post(route('rental.bills.utilities', b.value.id), {}, { preserveScroll: true });
 const issue = () => router.post(route('rental.bills.issue', b.value.id), {}, { preserveScroll: true });
 const cancel = () => confirm(t('common.confirm_delete')) && router.post(route('rental.bills.cancel', b.value.id), {}, { preserveScroll: true });
 const discard = () => confirm(t('common.confirm_delete')) && router.delete(route('rental.bills.destroy', b.value.id));
 const print = () => window.print();
+const requestPay = () => {
+    if (b.value.status === 'draft' && !confirm(t('bills.confirm_request_draft'))) return;
+    router.post(route('rental.bills.pay-request', b.value.id));
+};
 
 const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overdue') : t(`enums.bill_status.${b.value.status}`)));
 </script>
@@ -47,6 +57,7 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
     <Head :title="b.bill_no ?? t('enums.bill_status.draft')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
+        <StatusWatermark :status="b.status" :overdue="b.overdue" />
         <div class="flex flex-col gap-4 p-4">
             <p v-for="(m, i) in pageErrors" :key="i" class="rounded-md bg-red-100 px-3 py-2 text-sm text-red-800 print:hidden">{{ m }}</p>
 
@@ -62,17 +73,15 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
                         ({{ b.tenant?.phone }})
                     </p>
                     <p class="text-sm text-muted-foreground">
-                        {{ t('bills.month') }}: {{ b.billing_month }} · {{ t('bills.issue_date') }}: {{ b.issue_date ?? '—' }} · {{ t('bills.due_date') }}: {{ b.due_date }}
+                        <template v-if="b.bill_kind === 'advance'">{{ t('bills.advance') }} · </template>{{ t('bills.month') }}: {{ b.billing_month }} · {{ t('bills.issue_date') }}: {{ b.issue_date ?? '—' }} · {{ t('bills.due_date') }}: {{ b.due_date }}
                         · {{ t('leases.lease_no') }}: {{ b.lease?.lease_no }}
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2 print:hidden">
                     <Button v-if="can('rental.bills.print')" variant="outline" @click="print">{{ t('common.print') }}</Button>
                     <WhatsAppButton v-if="can('rental.bills.whatsapp')" :href="b.wa" />
-                    <Button v-if="canReceive && ['issued', 'partial'].includes(b.status)" as-child>
-                        <Link :href="route('rental.payments.create', { building_id: b.building.id, tenant_id: b.tenant.id, bill_id: b.id })">{{ t('payments.receive') }}</Link>
-                    </Button>
                     <Button v-if="canPay" @click="router.post(route('rental.bills.pay', b.id))">{{ t('bills.pay_rent') }}</Button>
+                    <Button v-if="canRequestPay && can('rental.bills.generate_drafts')" @click="requestPay">{{ t('bills.pay_rent') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.refresh_meters')" variant="outline" @click="refreshUtilities">{{ t('bills.refresh_meters') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.issue')" @click="issue">{{ t('bills.issue') }}</Button>
                     <Button v-if="canGenerate && b.status === 'draft' && can('rental.bills.discard')" variant="destructive" @click="discard">{{ t('bills.discard') }}</Button>
@@ -107,11 +116,19 @@ const statusLabel = computed(() => (b.value.overdue ? t('enums.bill_status.overd
             <Card v-if="b.status === 'draft' && canGenerate" class="print:hidden">
                 <CardHeader><CardTitle>{{ t('bills.edit_draft') }}</CardTitle></CardHeader>
                 <CardContent>
-                    <form class="grid items-end gap-3 md:grid-cols-4" @submit.prevent="saveDraft">
-                        <FormField :label="t('bills.discount')" for="discount" :error="draftForm.errors.discount"><Input id="discount" type="number" step="0.01" min="0" v-model="draftForm.discount" /></FormField>
-                        <FormField :label="t('bills.due_date')" for="due" :error="draftForm.errors.due_date"><Input id="due" type="date" v-model="draftForm.due_date" required /></FormField>
-                        <FormField :label="t('common.notes')" for="notes" :error="draftForm.errors.notes"><Input id="notes" v-model="draftForm.notes" /></FormField>
-                        <Button v-if="can('rental.bills.edit')" type="submit" :disabled="draftForm.processing">{{ t('common.save') }}</Button>
+                    <form class="grid gap-3" @submit.prevent="saveDraft">
+                        <div v-for="(item, index) in draftForm.items" :key="item.id" class="grid items-end gap-3 md:grid-cols-2">
+                            <p class="text-sm">{{ b.items[index]?.description }}</p>
+                            <FormField :label="t('leases.amount')" :for="`item-${item.id}`" :error="draftForm.errors[`items.${index}.amount`]">
+                                <Input :id="`item-${item.id}`" type="number" step="0.01" min="0" v-model="item.amount" />
+                            </FormField>
+                        </div>
+                        <div class="grid items-end gap-3 md:grid-cols-4">
+                            <FormField :label="t('bills.discount')" for="discount" :error="draftForm.errors.discount"><Input id="discount" type="number" step="0.01" min="0" v-model="draftForm.discount" /></FormField>
+                            <FormField :label="t('bills.due_date')" for="due" :error="draftForm.errors.due_date"><Input id="due" type="date" v-model="draftForm.due_date" required /></FormField>
+                            <FormField :label="t('common.notes')" for="notes" :error="draftForm.errors.notes"><Input id="notes" v-model="draftForm.notes" /></FormField>
+                            <Button v-if="can('rental.bills.edit')" type="submit" :disabled="draftForm.processing">{{ t('common.save') }}</Button>
+                        </div>
                     </form>
                 </CardContent>
             </Card>

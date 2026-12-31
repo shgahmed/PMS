@@ -29,7 +29,19 @@ class AttachedDocumentController extends Controller
     {
         [$targetOwner, $targetId] = $this->resolve($request, $owner, $id, false);
 
-        return $this->documents->file($targetOwner, $targetId, $document);
+        return $this->documents->file($targetOwner, $targetId, $document, $request->boolean('download'));
+    }
+
+    public function download(Request $request, string $owner, int $id): BinaryFileResponse
+    {
+        [$targetOwner, $targetId] = $this->resolve($request, $owner, $id, false);
+        $code = match ($owner) {
+            'building' => Building::query()->whereKey($id)->value('code'),
+            'unit' => Unit::query()->whereKey($id)->value('unit_no'),
+            default => Property::query()->whereKey($id)->value('code'),
+        };
+
+        return $this->documents->zip($targetOwner, $targetId, $code);
     }
 
     /**

@@ -82,10 +82,10 @@ class AssetTest extends TestCase
 
     public function test_a_manager_registers_an_asset_in_their_own_building_only(): void
     {
-        $payload = ['name' => 'Generator', 'category' => 'generator', 'status' => 'active', 'warranty_until' => today()->addYear()->toDateString()];
+        $payload = ['department' => 'generator', 'category' => 'generator', 'status' => 'active', 'warranty_until' => today()->addYear()->toDateString()];
 
         $this->actingAs($this->manager)->post('/rental/assets', $payload + ['building_id' => $this->b1->id])->assertSessionHasNoErrors()->assertRedirect();
-        $this->assertDatabaseHas('rental_assets', ['name' => 'Generator', 'building_id' => $this->b1->id]);
+        $this->assertDatabaseHas('rental_assets', ['name' => 'Generator', 'department' => 'generator', 'building_id' => $this->b1->id]);
 
         $this->actingAs($this->manager)->post('/rental/assets', $payload + ['building_id' => $this->b2->id])->assertForbidden();
         $this->actingAs($this->caretaker)->post('/rental/assets', $payload + ['building_id' => $this->b1->id])->assertForbidden();
@@ -94,7 +94,7 @@ class AssetTest extends TestCase
     public function test_warranty_cannot_end_before_installation(): void
     {
         $this->actingAs($this->manager)->post('/rental/assets', [
-            'building_id' => $this->b1->id, 'name' => 'Pump', 'category' => 'pump', 'status' => 'active',
+            'building_id' => $this->b1->id, 'department' => 'plumbing', 'category' => 'pump', 'status' => 'active',
             'installed_on' => '2026-05-01', 'warranty_until' => '2026-04-01',
         ])->assertSessionHasErrors('warranty_until');
     }
@@ -350,5 +350,277 @@ class AssetTest extends TestCase
         $this->actingAs($this->caretaker)->get('/rental/assets')->assertOk();
         $this->actingAs($this->caretaker)->get('/rental/assets/create')->assertForbidden();
         $this->actingAs($this->manager)->get('/rental/assets/create')->assertOk();
+    }
+
+    public function test_an_asset_can_be_updated_from_the_edit_form(): void
+    {
+        $asset = $this->asset($this->b1, ['department' => 'lift', 'specification' => 'Old spec']);
+
+        $this->actingAs($this->manager)->put("/rental/assets/{$asset->id}", [
+            'department' => 'security',
+            'category' => 'cctv',
+            'code' => 'CCTV-1',
+            'brand' => 'Hikvision',
+            'model' => 'DS-2',
+            'serial_no' => 'SN-9',
+            'specification' => 'Dome camera',
+            'installed_on' => '2026-01-15',
+            'warranty_until' => '2027-01-15',
+            'status' => 'under_repair',
+            'notes' => 'Lens replaced',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_assets', [
+            'id' => $asset->id,
+            'department' => 'security',
+            'name' => 'Security',
+            'category' => 'cctv',
+            'code' => 'CCTV-1',
+            'specification' => 'Dome camera',
+            'status' => 'under_repair',
+        ]);
+
+        $props = $this->actingAs($this->manager)->get('/rental/assets/create')->viewData('page')['props'];
+        $this->assertNull($props['asset']);
+        $this->assertContains('security', array_column($props['departments'], 'code'));
+    }
+
+    public function test_department_and_type_can_be_added_from_the_asset_form(): void
+    {
+        $this->actingAs($this->manager)->post('/rental/assets/departments', [
+            'name' => 'Housekeeping',
+            'name_bn' => 'হাউসকিপিং',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('core_master_items', [
+            'type' => 'asset_department',
+            'code' => 'housekeeping',
+            'name' => 'Housekeeping',
+        ]);
+
+        $this->actingAs($this->manager)->post('/rental/assets/types', [
+            'name' => 'Water heater',
+            'code' => 'water_heater',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('core_master_items', [
+            'type' => 'asset_category',
+            'code' => 'water_heater',
+            'name' => 'Water heater',
+        ]);
+
+        $this->actingAs($this->manager)->post('/rental/assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'housekeeping',
+            'category' => 'water_heater',
+            'status' => 'active',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'housekeeping',
+            'category' => 'water_heater',
+        ]);
+
+        $this->actingAs($this->caretaker)->post('/rental/assets/departments', ['name' => 'Blocked'])->assertForbidden();
+        $this->actingAs($this->caretaker)->post('/rental/assets/types', ['name' => 'Blocked'])->assertForbidden();
+
+        $role = \Spatie\Permission\Models\Role::findByName('building_manager', 'web');
+        $role->revokePermissionTo('rental.assets.add_department');
+        $role->revokePermissionTo('rental.assets.add_type');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($this->manager->fresh())->post('/rental/assets/departments', ['name' => 'No button'])->assertForbidden();
+        $this->actingAs($this->manager->fresh())->post('/rental/assets/types', ['name' => 'No button'])->assertForbidden();
+    }
+
+    public function test_service_vendor_can_be_added_from_the_asset_form(): void
+    {
+        $this->actingAs($this->manager)->post('/rental/assets/vendors', [
+            'name' => 'Lift Care',
+            'type' => 'service',
+            'phone' => '01700000000',
+        ])->assertSessionHasNoErrors()->assertRedirect()->assertSessionHas('created_vendor');
+
+        $vendor = \Modules\Core\Models\Vendor::query()->where('name', 'Lift Care')->first();
+        $this->assertNotNull($vendor);
+        $this->assertSame('service', $vendor->type);
+        $this->assertTrue($vendor->is_active);
+
+        $props = $this->actingAs($this->manager)->get('/rental/assets/create')->viewData('page')['props'];
+        $this->assertContains('Lift Care', array_column($props['vendors'], 'name'));
+
+        $this->actingAs($this->manager)->post('/rental/assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'lift',
+            'category' => 'lift',
+            'status' => 'active',
+            'vendor_id' => $vendor->id,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_assets', [
+            'department' => 'lift',
+            'vendor_id' => $vendor->id,
+        ]);
+
+        $this->actingAs($this->caretaker)->post('/rental/assets/vendors', ['name' => 'Blocked', 'type' => 'service'])->assertForbidden();
+
+        $role = \Spatie\Permission\Models\Role::findByName('building_manager', 'web');
+        $role->revokePermissionTo('rental.assets.add_vendor');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($this->manager->fresh())->post('/rental/assets/vendors', ['name' => 'No button', 'type' => 'service'])->assertForbidden();
+    }
+
+    public function test_purchase_price_approved_requisition_and_optional_staff_are_saved(): void
+    {
+        $store = \Modules\Core\Models\Store::create(['name' => 'B1 store', 'building_id' => $this->b1->id]);
+        $approved = \Modules\Core\Models\PurchaseOrder::create([
+            'po_no' => 'PR-APP-1', 'store_id' => $store->id, 'order_date' => '2026-01-10', 'status' => 'approved', 'total' => 15000,
+        ]);
+        $draft = \Modules\Core\Models\PurchaseOrder::create([
+            'po_no' => 'PR-DRAFT-1', 'store_id' => $store->id, 'order_date' => '2026-01-11', 'status' => 'draft', 'total' => 900,
+        ]);
+        $member = \Modules\Core\Models\Staff::create([
+            'code' => 'ST-100', 'name' => 'Karim', 'building_id' => $this->b1->id, 'joined_on' => '2025-01-01', 'is_active' => true,
+        ]);
+
+        $props = $this->actingAs($this->manager)->get('/rental/assets/create')->viewData('page')['props'];
+        $this->assertSame(['PR-APP-1'], array_column($props['requisitions'], 'po_no'));
+        $this->assertContains('ST-100', array_column($props['staff'], 'code'));
+
+        $this->actingAs($this->manager)->post('/rental/assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'electrical',
+            'category' => 'electrical',
+            'status' => 'active',
+            'installed_on' => '2026-02-01',
+            'purchase_price' => '12500.50',
+            'purchase_order_id' => $approved->id,
+            'staff_id' => $member->id,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_assets', [
+            'department' => 'electrical',
+            'purchase_price' => '12500.50',
+            'purchase_order_id' => $approved->id,
+            'staff_id' => $member->id,
+        ]);
+
+        $this->actingAs($this->manager)->post('/rental/assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'electrical',
+            'category' => 'electrical',
+            'status' => 'active',
+            'purchase_order_id' => $draft->id,
+        ])->assertSessionHasErrors('purchase_order_id');
+
+        $this->actingAs($this->manager)->post('/rental/assets', [
+            'building_id' => $this->b1->id,
+            'department' => 'civil',
+            'category' => 'other',
+            'status' => 'active',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertDatabaseHas('rental_assets', [
+            'department' => 'civil',
+            'staff_id' => null,
+            'purchase_order_id' => null,
+        ]);
+    }
+
+    public function test_assets_can_be_exported_and_imported_from_excel(): void
+    {
+        $this->asset($this->b1, ['code' => 'EXP-1', 'department' => 'electrical', 'category' => 'lift', 'name' => 'Electrical']);
+
+        $this->actingAs($this->manager)->get('/rental/assets')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('canImport', true)->where('canExport', true));
+
+        $export = $this->actingAs($this->manager)->get('/rental/assets/export')->assertOk();
+        $export->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $path = tempnam(sys_get_temp_dir(), 'asset-xlsx');
+        file_put_contents($path, $export->getContent());
+        $parsed = \Modules\Core\Support\XlsxReader::read($path);
+        @unlink($path);
+        $this->assertContains('building_code', $parsed['headers']);
+        $this->assertContains('EXP-1', array_column(array_column($parsed['rows'], 'values'), 'code'));
+
+        $book = (new \Modules\Core\Support\XlsxWriter)->table('Assets', array_keys(\Modules\Rental\Services\AssetExcelService::COLUMNS), [[
+            'B1', 'plumbing', 'pump', 'IMP-1', 'Grundfos', '', 'SN-9', 'Basement', '2026-02-01', '4500', '', '2027-02-01', '', '', 'active', '',
+        ]]);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('assets.xlsx', $book);
+
+        $preview = $this->actingAs($this->manager)->post('/rental/assets/import/preview', ['file' => $file])->assertRedirect();
+        $location = (string) $preview->headers->get('Location');
+        $this->actingAs($this->manager)->get($location)->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Rental/Import/Index')->where('type', 'assets')->where('preview.ok', 1)->where('preview.bad', 0));
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->actingAs($this->manager)->post('/rental/assets/import/commit', ['token' => $query['token']])->assertSessionHas('success');
+
+        $this->assertDatabaseHas('rental_assets', [
+            'building_id' => $this->b1->id,
+            'code' => 'IMP-1',
+            'department' => 'plumbing',
+            'category' => 'pump',
+            'purchase_price' => '4500.00',
+        ]);
+
+        $this->actingAs($this->caretaker)->get('/rental/assets/export')->assertOk();
+        $this->actingAs($this->caretaker)->get('/rental/assets/import')->assertForbidden();
+        $this->actingAs($this->otherManager)->get('/rental/assets/export')->assertOk();
+    }
+
+    public function test_asset_register_search_combines_fields_and_prints_a_pad_pdf(): void
+    {
+        $this->asset($this->b1, [
+            'code' => 'GEN-1',
+            'name' => 'Generator',
+            'department' => 'generator',
+            'category' => 'generator',
+            'brand' => 'Perkins',
+            'installed_on' => '2026-03-10',
+            'purchase_price' => 88000,
+            'status' => 'active',
+        ]);
+        $this->asset($this->b1, [
+            'code' => 'LIFT-9',
+            'name' => 'Lift',
+            'department' => 'lift',
+            'category' => 'lift',
+            'installed_on' => '2025-01-05',
+            'status' => 'under_repair',
+        ]);
+        $this->asset($this->b2, [
+            'code' => 'GEN-2',
+            'name' => 'Generator',
+            'department' => 'generator',
+            'category' => 'generator',
+            'installed_on' => '2026-03-12',
+            'status' => 'active',
+        ]);
+
+        $query = 'name=Perkins&department[]=generator&category[]=generator&status[]=active&purchased_from=2026-03-01&purchased_to=2026-03-31';
+        $this->actingAs($this->manager)->getJson('/rental/assets/register?'.$query)->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('rows.0.code', 'GEN-1')
+            ->assertJsonMissing(['code' => 'GEN-2'])
+            ->assertJsonMissing(['code' => 'LIFT-9']);
+
+        $this->actingAs($this->manager)->getJson('/rental/assets/register?department[]=lift')->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('rows.0.code', 'LIFT-9');
+
+        $pdf = $this->actingAs($this->manager)->get('/rental/assets/register/pdf?'.$query)->assertOk();
+        $pdf->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-1.4', $pdf->getContent());
+        $this->assertStringContainsString('Elegant Properties', $pdf->getContent());
+        $this->assertStringContainsString('GEN-1', $pdf->getContent());
+        $this->assertStringNotContainsString('LIFT-9', $pdf->getContent());
+
+        $this->actingAs($this->caretaker)->getJson('/rental/assets/register?name=Perkins')->assertOk()->assertJsonPath('total', 1);
+        $this->actingAs($this->otherManager)->getJson('/rental/assets/register?name=Generator')->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('rows.0.code', 'GEN-2');
     }
 }

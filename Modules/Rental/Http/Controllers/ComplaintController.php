@@ -18,6 +18,8 @@ use Modules\Core\Models\ExpenseCategory;
 use Modules\Core\Models\PettyCashAccount;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\Complaint;
+use Modules\Rental\Models\Floor;
+use Modules\Rental\Models\Lease;
 use Modules\Rental\Models\Unit;
 use Modules\Rental\Services\ComplaintService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -103,7 +105,14 @@ class ComplaintController
 
         return Inertia::render('Rental/Complaints/Create', [
             'buildings' => $this->visibleBuildings($request)->orderBy('name')->get(['core_buildings.id', 'name']),
-            'units' => Unit::query()->inBuildings($ids)->orderBy('unit_no')->get(['id', 'building_id', 'unit_no']),
+            'floors' => Floor::query()->whereIn('building_id', $ids)->orderBy('level_no')->orderBy('name')->get(['id', 'building_id', 'name', 'level_no']),
+            'units' => Unit::query()->inBuildings($ids)->orderBy('unit_no')->get(['id', 'building_id', 'floor_id', 'unit_no']),
+            'tenants' => Lease::query()->whereIn('building_id', $ids)->whereIn('status', Lease::HOLDING)->with('tenant:id,name')->orderBy('id')
+                ->get(['id', 'tenant_id', 'unit_id'])
+                ->filter(fn (Lease $lease) => $lease->tenant)
+                ->unique(fn (Lease $lease) => $lease->tenant_id.'-'.$lease->unit_id)
+                ->map(fn (Lease $lease) => ['id' => $lease->tenant_id, 'name' => $lease->tenant->name, 'unit_id' => $lease->unit_id])
+                ->values(),
             'assignees' => $this->manages($request) ? $this->assignees($ids->all()) : [],
             'categories' => $this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY),
             'priorities' => $this->master->codes(MasterItem::TYPE_COMPLAINT_PRIORITY),
@@ -116,7 +125,9 @@ class ComplaintController
     {
         $data = $request->validate([
             'building_id' => ['required', 'integer'],
+            'floor_id' => ['nullable', 'integer'],
             'unit_id' => ['nullable', 'integer'],
+            'tenant_id' => ['nullable', 'integer'],
             'category' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_COMPLAINT_CATEGORY))],
             'priority' => ['required', Rule::in($this->master->codes(MasterItem::TYPE_COMPLAINT_PRIORITY))],
             'title' => ['required', 'string', 'max:200'],
@@ -125,6 +136,23 @@ class ComplaintController
             'photo' => ['nullable', 'image', 'max:8192'],
         ]);
         $this->authorizeBuilding($request, (int) $data['building_id']);
+        if (! empty($data['unit_id']) && ! empty($data['floor_id'])) {
+            $unitOnFloor = Unit::query()->whereKey($data['unit_id'])->where('building_id', $data['building_id'])->where('floor_id', $data['floor_id'])->exists();
+            if (! $unitOnFloor) {
+                throw ValidationException::withMessages(['unit_id' => 'This unit does not belong to the selected floor.']);
+            }
+        }
+        if (! empty($data['tenant_id'])) {
+            $holdsUnit = ! empty($data['unit_id']) && Lease::query()
+                ->where('tenant_id', $data['tenant_id'])
+                ->where('unit_id', $data['unit_id'])
+                ->where('building_id', $data['building_id'])
+                ->whereIn('status', Lease::HOLDING)
+                ->exists();
+            if (! $holdsUnit) {
+                throw ValidationException::withMessages(['tenant_id' => 'This tenant does not belong to the selected unit.']);
+            }
+        }
         if (\Modules\Rental\Support\CustomerAccess::only($request->user())) {
             $tenantId = \Modules\Rental\Support\CustomerAccess::tenantId($request->user());
             abort_unless($tenantId > 0, 403);
@@ -177,7 +205,6 @@ class ComplaintController
                 'start' => $work && $complaint->canMoveTo('in_progress') && $complaint->isActive(),
                 'resolve' => $work && $complaint->canMoveTo('resolved'),
                 'close' => $user->can('rental.complaints.close') && $complaint->canMoveTo('closed'),
-                'reopen' => $manage && $complaint->canMoveTo('in_progress') && ! $complaint->isActive(),
                 'cancel' => $manage && $complaint->canMoveTo('cancelled'),
                 'comment' => $manage || $work || $complaint->reported_by === $user->id,
                 'cost' => $user->can('core.expenses.create'),
@@ -240,15 +267,6 @@ class ComplaintController
         $this->service->close($complaint, $request->user());
 
         return back()->with('success', 'Ticket closed.');
-    }
-
-    public function reopen(Request $request, Complaint $complaint): RedirectResponse
-    {
-        $this->find($request, $complaint);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
-        $this->service->reopen($complaint, $data['reason'], $request->user());
-
-        return back()->with('success', 'Ticket re-opened.');
     }
 
     public function cancel(Request $request, Complaint $complaint): RedirectResponse

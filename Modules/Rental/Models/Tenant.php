@@ -7,6 +7,7 @@ use Modules\Core\Support\Auditable;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Notifications\Notifiable;
 
 /** A tenant is also who logs in to the tenant portal (guard tenant, phone + SMS code, no password). */
 class Tenant extends Authenticatable
@@ -16,6 +17,7 @@ class Tenant extends Authenticatable
     /** @var list<string> not worth logging */
     protected array $auditExcept = ['portal_last_login_at'];
 
+    use Notifiable;
     use SoftDeletes;
 
     public const TYPES = ['family', 'bachelor', 'corporate', 'business'];

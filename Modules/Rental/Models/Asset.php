@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Core\Models\Building;
+use Modules\Core\Models\PurchaseOrder;
+use Modules\Core\Models\Staff;
 use Modules\Core\Models\Vendor;
 
 class Asset extends Model
@@ -20,6 +22,8 @@ class Asset extends Model
 
     public const CATEGORIES = ['lift', 'generator', 'pump', 'tank', 'ac', 'fire', 'cctv', 'electrical', 'other'];
 
+    public const DEPARTMENTS = ['electrical', 'plumbing', 'security', 'lift', 'generator', 'civil', 'admin', 'other'];
+
     public const STATUSES = ['active', 'under_repair', 'retired'];
 
     protected $table = 'rental_assets';
@@ -28,7 +32,7 @@ class Asset extends Model
 
     protected function casts(): array
     {
-        return ['installed_on' => 'date', 'warranty_until' => 'date'];
+        return ['installed_on' => 'date', 'warranty_until' => 'date', 'purchase_price' => 'decimal:2'];
     }
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
@@ -49,6 +53,16 @@ class Asset extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class)->withTrashed();
+    }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
+    }
+
+    public function staff(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class)->withTrashed();
     }
 
     public function schedules(): HasMany

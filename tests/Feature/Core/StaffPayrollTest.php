@@ -113,7 +113,7 @@ class StaffPayrollTest extends TestCase
     public function test_a_manager_adds_staff_but_cannot_set_salary(): void
     {
         $this->actingAs($this->manager)->post('/staff', [
-            'name' => 'Rahim', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
+            'name' => 'Rahim', 'department' => 'security', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
             'salary_type' => 'monthly', 'base_salary' => 99999, 'pay_method' => 'bkash',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -122,17 +122,21 @@ class StaffPayrollTest extends TestCase
         $this->assertEquals(0, $s->base_salary);   // salary is for payroll users only
 
         $this->actingAs($this->accountant)->put("/staff/{$s->id}", [
-            'name' => 'Rahim', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
-            'salary_type' => 'monthly', 'base_salary' => 12000, 'pay_method' => 'bkash', 'pay_account' => '017',
+            'name' => 'Rahim', 'department' => 'security', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
+            'salary_type' => 'monthly', 'base_salary' => 12000, 'pay_adjustment' => 500, 'pay_deduction' => 200, 'pay_method' => 'bkash', 'pay_account' => '017',
         ])->assertSessionHasNoErrors();
         $this->assertEquals(12000, $s->fresh()->base_salary);
+        $this->assertEquals(500, $s->fresh()->pay_adjustment);
+        $this->assertEquals(200, $s->fresh()->pay_deduction);
 
         // a manager editing the record later does not wipe the salary
         $this->actingAs($this->manager)->put("/staff/{$s->id}", [
-            'name' => 'Rahim U', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
-            'base_salary' => 1,
+            'name' => 'Rahim U', 'department' => 'security', 'designation' => 'guard', 'building_id' => $this->b1->id, 'joined_on' => '2026-01-01', 'is_active' => true,
+            'base_salary' => 1, 'pay_adjustment' => 1, 'pay_deduction' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertEquals(12000, $s->fresh()->base_salary);
+        $this->assertEquals(500, $s->fresh()->pay_adjustment);
+        $this->assertEquals(200, $s->fresh()->pay_deduction);
         $this->assertSame('Rahim U', $s->fresh()->name);
     }
 
@@ -149,7 +153,7 @@ class StaffPayrollTest extends TestCase
 
     public function test_building_and_head_office_limits(): void
     {
-        $payload = ['name' => 'X', 'designation' => 'guard', 'joined_on' => '2026-01-01', 'is_active' => true];
+        $payload = ['name' => 'X', 'department' => 'security', 'designation' => 'guard', 'joined_on' => '2026-01-01', 'is_active' => true];
 
         $this->actingAs($this->manager)->post('/staff', $payload + ['building_id' => $this->b2->id])->assertForbidden();
         $this->actingAs($this->manager)->post('/staff', $payload + ['building_id' => null])->assertForbidden();
@@ -255,6 +259,16 @@ class StaffPayrollTest extends TestCase
         $this->assertEquals($this->days * 1000, $line->earned);
         $this->assertEquals($this->days * 1000, $line->net);
         $this->assertEquals($this->days, $line->unmarked_days);
+    }
+
+    public function test_staff_adjustment_is_added_and_deduction_is_taken_from_salary(): void
+    {
+        $s = $this->staff(['pay_adjustment' => 1500, 'pay_deduction' => 400]);
+        $line = $this->line($this->sheet(), $s);
+
+        $this->assertEquals(1500, $line->adjustment);
+        $this->assertEquals(400, $line->staff_deduction);
+        $this->assertEquals($this->days * 1000 + 1500 - 400, $line->net);
     }
 
     public function test_absence_and_half_days_reduce_a_monthly_salary(): void

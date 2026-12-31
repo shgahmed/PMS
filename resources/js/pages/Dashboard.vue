@@ -2,6 +2,7 @@
 import DashboardDetail, { type DetailQuery } from '@/components/dashboard/DashboardDetail.vue';
 import DonutChart from '@/components/dashboard/DonutChart.vue';
 import KpiCard from '@/components/dashboard/KpiCard.vue';
+import { dashboardEditing } from '@/composables/useDashboardChrome';
 import { usePermission } from '@/composables/usePermission';
 import { useDashboardLayout, type WidgetDef } from '@/composables/useDashboardLayout';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -13,7 +14,6 @@ import {
     Banknote,
     Building2,
     CalendarClock,
-    CalendarDays,
     Check,
     ChevronLeft,
     ChevronRight,
@@ -57,8 +57,6 @@ const roles = computed(() => page.props.auth.roles);
 const modules = computed(() => page.props.modules);
 const d = computed(() => props.rental ?? null);
 
-const today = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-
 /* ---------- helpers ---------- */
 const isSet = (v: unknown) => v !== null && v !== undefined;
 const money = (v: string | number | null) => (v === null || v === undefined ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 }));
@@ -81,9 +79,7 @@ const occPill = (p: number) =>
           : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300';
 const taskBar = (p: number | null) => (p === null ? 'bg-slate-300' : p >= 80 ? 'bg-emerald-500' : p >= 50 ? 'bg-amber-500' : 'bg-rose-500');
 
-const card = 'rounded-2xl border border-white/80 bg-card shadow-[0_4px_24px_-8px_rgba(67,56,202,0.14)] dark:border-border';
-const ghostBtn =
-    'inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted';
+const card = 'rounded-[22px] bg-white shadow-[0_18px_50px_rgba(0,0,0,0.28)] dark:bg-card';
 const ctlBtn =
     'grid h-6 w-6 place-items-center rounded-full text-slate-500 transition hover:bg-[#9b1c2e]/10 hover:text-[#9b1c2e] disabled:pointer-events-none disabled:opacity-30 dark:text-muted-foreground dark:hover:bg-muted';
 
@@ -253,7 +249,7 @@ const widgetDefs = computed<WidgetDef[]>(() => {
 });
 const layout = useDashboardLayout(page.props.auth.user.id, widgetDefs);
 
-const editing = ref(false);
+const editing = dashboardEditing;
 const dragId = ref<string | null>(null);
 const overId = ref<string | null>(null);
 const onDragStart = (id: string, e: DragEvent) => {
@@ -289,39 +285,45 @@ const monthLabel = (m: string) => new Date(m + '-01').toLocaleDateString(undefin
     <Head :title="t('nav.dashboard')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="min-h-full w-full flex-1 bg-[#eef0fb] dark:bg-background">
-            <div class="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:p-6">
+        <div class="ep-login relative w-full overflow-hidden">
+            <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                <div class="absolute inset-0 bg-[radial-gradient(125%_95%_at_88%_42%,#8a1630_0%,#4a0d1a_38%,#1a070e_72%,#090308_100%)]" />
+                <svg class="absolute inset-0 h-full w-full opacity-[0.28]" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+                    <path d="M-100 180C260 40 520 90 780 220C1040 350 1220 330 1540 180" stroke="white" stroke-width="1.15" />
+                    <path d="M-120 280C240 120 500 160 780 300C1060 440 1260 410 1560 250" stroke="white" stroke-width="1" opacity="0.75" />
+                    <path d="M-80 520C220 360 480 390 760 520C1040 650 1240 620 1520 460" stroke="white" stroke-width="1.05" opacity="0.65" />
+                    <path d="M-60 640C260 480 520 500 800 630C1080 760 1280 730 1560 560" stroke="white" stroke-width="0.9" opacity="0.45" />
+                    <path d="M-40 760C280 600 560 610 840 740C1120 870 1320 840 1580 680" stroke="white" stroke-width="0.8" opacity="0.3" />
+                </svg>
+                <div class="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(255,255,255,0.07),transparent_40%)]" />
+            </div>
+            <div class="relative z-10 mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 md:p-6">
                 <!-- ================= HEADER ================= -->
-                <header class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                    <div>
-                        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-foreground md:text-[28px]">
-                            {{ t('dashboard.welcome', { name: page.props.auth.user.name }) }}
-                        </h1>
-                        <p class="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ t('dashboard.subtitle') }}</p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span :class="ghostBtn" class="pointer-events-none">
-                            <CalendarDays class="h-4 w-4 text-[#9b1c2e]" />
-                            {{ today }}
-                        </span>
-                        <template v-if="d">
-                            <Link v-if="can('rental.payments.view')" :href="route('rental.payments.index')" :class="ghostBtn"
-                                ><Wallet class="h-4 w-4 text-slate-500" /> {{ t('nav.rental.payments') }}</Link
-                            >
-                            <Link v-if="can('core.expenses.create')" :href="route('core.expenses.create')" :class="ghostBtn"
-                                ><Plus class="h-4 w-4 text-slate-500" /> {{ t('expenses.add') }}</Link
-                            >
-                        </template>
-                        <button
-                            type="button"
-                            class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold shadow-md transition"
-                            :class="editing ? 'bg-emerald-600 text-white shadow-emerald-500/30 hover:bg-emerald-700' : 'bg-[#9b1c2e] text-white shadow-[#9b1c2e]/30 hover:bg-[#861828]'"
-                            @click="editing = !editing"
-                        >
-                            <component :is="editing ? Check : LayoutGrid" class="h-4 w-4" />
-                            {{ editing ? t('dashboard.done') : t('dashboard.customize') }}
-                        </button>
+                <header class="relative rounded-[22px] bg-white px-5 py-5 shadow-[0_28px_80px_rgba(0,0,0,0.35)] md:px-7">
+                    <button
+                        type="button"
+                        class="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-xl border shadow-sm transition md:right-4 md:top-4"
+                        :class="editing ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-[#9b1c2e]/15 bg-white text-[#9b1c2e] hover:bg-[#9b1c2e]/5'"
+                        :title="editing ? t('dashboard.done') : t('dashboard.customize')"
+                        :aria-label="editing ? t('dashboard.done') : t('dashboard.customize')"
+                        @click="editing = !editing"
+                    >
+                        <Check v-if="editing" class="h-4 w-4" />
+                        <LayoutGrid v-else class="h-4 w-4" />
+                    </button>
+                    <div class="flex items-center gap-4 pr-10">
+                        <div class="h-[64px] w-[64px] shrink-0 overflow-hidden rounded-[14px] shadow-md ring-1 ring-black/5">
+                            <img src="/images/logo-ep.jpg" alt="Elegant Property" class="h-full w-full object-cover" />
+                        </div>
+                        <div>
+                            <h1 class="ep-login-title text-[26px] leading-tight tracking-[-0.01em] text-[#2f2f2f] md:text-[30px]">
+                                Property Management
+                            </h1>
+                            <p class="mt-1 text-[13.5px] leading-snug text-[#8a8a8a]">
+                                {{ t('dashboard.welcome', { name: page.props.auth.user.name }) }}
+                            </p>
+                            <p class="mt-0.5 text-sm text-[#6a6a6a]">{{ t('dashboard.subtitle') }}</p>
+                        </div>
                     </div>
                 </header>
 
@@ -808,3 +810,9 @@ const monthLabel = (m: string) => new Date(m + '-01').toLocaleDateString(undefin
         <DashboardDetail :query="detail" @close="detail = null" />
     </AppLayout>
 </template>
+
+<style scoped>
+.ep-login-title {
+    font-family: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
+}
+</style>

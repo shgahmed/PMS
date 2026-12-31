@@ -8,6 +8,7 @@ const props = defineProps<{
     type: 'units' | 'tenants' | 'buildings' | 'land' | 'vehicle' | 'machine';
     canImport?: boolean;
     canExport?: boolean;
+    buttonClass?: string;
 }>();
 
 const { t } = useI18n();
@@ -15,10 +16,10 @@ const prefix = computed(() => (['land', 'vehicle', 'machine'].includes(props.typ
 </script>
 
 <template>
-    <Button v-if="canExport" as-child variant="outline">
+    <Button v-if="canExport" as-child variant="outline" :class="buttonClass">
         <a :href="route(`${prefix}.export`, type)">{{ t('import.export') }}</a>
     </Button>
-    <Button v-if="canImport" as-child variant="outline">
+    <Button v-if="canImport" as-child variant="outline" :class="buttonClass">
         <Link :href="route(`${prefix}.show`, type)">{{ t('import.button') }}</Link>
     </Button>
 </template>

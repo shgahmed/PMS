@@ -4,7 +4,7 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ArrowRight, Eye, EyeOff, Facebook, Instagram, Linkedin, LoaderCircle, Lock, Mail, Youtube } from 'lucide-vue-next';
+import { ArrowRight, Eye, EyeOff, Facebook, Globe, Instagram, Linkedin, LoaderCircle, Lock, Mail, Youtube } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 defineProps<{
@@ -143,6 +143,14 @@ const submit = () => {
                     </button>
                 </form>
 
+                <Link
+                    :href="route('register')"
+                    class="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl border border-[#9b1c2e] bg-white text-sm font-semibold text-[#9b1c2e] transition hover:bg-[#9b1c2e]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9b1c2e]/40"
+                    tabindex="7"
+                >
+                    Register
+                </Link>
+
                 <div class="mt-7">
                     <div class="relative mb-5">
                         <div class="absolute inset-0 flex items-center" aria-hidden="true">
@@ -150,17 +158,20 @@ const submit = () => {
                         </div>
                         <div class="relative flex justify-center">
                             <div class="flex items-center gap-3.5 bg-white px-3 text-[#b5b5b5]">
-                                <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook" class="transition hover:text-[#9b1c2e]">
+                                <a href="https://www.facebook.com/profile.php?id=61596628113023" target="_blank" rel="noopener noreferrer" aria-label="Facebook" class="transition hover:text-[#9b1c2e]">
                                     <Facebook class="size-[15px]" />
                                 </a>
-                                <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram" class="transition hover:text-[#9b1c2e]">
+                                <a href="https://www.instagram.com/elegantpropertybd/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" class="transition hover:text-[#9b1c2e]">
                                     <Instagram class="size-[15px]" />
                                 </a>
-                                <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" class="transition hover:text-[#9b1c2e]">
+                                <a href="https://www.linkedin.com/company/elegantgroup/home/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" class="transition hover:text-[#9b1c2e]">
                                     <Linkedin class="size-[15px]" />
                                 </a>
-                                <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube" class="transition hover:text-[#9b1c2e]">
+                                <a href="https://www.youtube.com/@elegant-property" target="_blank" rel="noopener noreferrer" aria-label="YouTube" class="transition hover:text-[#9b1c2e]">
                                     <Youtube class="size-[15px]" />
+                                </a>
+                                <a href="https://elegantproperty.org/" target="_blank" rel="noopener noreferrer" aria-label="Website" class="transition hover:text-[#9b1c2e]">
+                                    <Globe class="size-[15px]" />
                                 </a>
                             </div>
                         </div>

@@ -140,6 +140,61 @@ class ChecklistController
         return back()->with('success', 'Task completed.');
     }
 
+    /** Save newly ticked rows. Ticking alone does not store anything. */
+    public function save(Request $request): RedirectResponse
+    {
+        $items = $this->sheetItems($request);
+        foreach ($items as $index => $item) {
+            $task = TaskInstance::query()->findOrFail($item['id']);
+            $this->authorizeWork($request, $task);
+            $this->mustMatchRole($request->user(), $task);
+            if ($item['pass_fail'] === false && blank($item['remark'] ?? null)) {
+                throw ValidationException::withMessages(["items.$index.remark" => 'Write the problem in the note.']);
+            }
+            $this->tasks->complete($task, $item, $request->user(), $request->file("items.$index.photo"));
+        }
+
+        return back()->with('success', 'Checklist saved.');
+    }
+
+    /** Update saved rows, including a Not OK note that changes later. */
+    public function update(Request $request): RedirectResponse
+    {
+        $items = $this->sheetItems($request);
+        foreach ($items as $index => $item) {
+            $task = TaskInstance::query()->findOrFail($item['id']);
+            $this->authorizeTask($request, $task);
+            abort_unless($request->user()->can('rental.checklist.fill'), 403);
+            $this->mustMatchRole($request->user(), $task);
+            if ($task->date->isFuture()) {
+                throw ValidationException::withMessages(['status' => 'This task is for a later day.']);
+            }
+            $this->tasks->revise($task, $item, $request->file("items.$index.photo"));
+        }
+
+        return back()->with('success', 'Checklist updated.');
+    }
+
+    /** @return list<array{id: int, pass_fail: bool, remark: ?string, action_note: ?string}> */
+    private function sheetItems(Request $request): array
+    {
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.pass_fail' => ['required', 'boolean'],
+            'items.*.remark' => ['nullable', 'string', 'max:255'],
+            'items.*.action_note' => ['nullable', 'string', 'max:255'],
+            'items.*.photo' => ['nullable', 'image', 'max:8192'],
+        ]);
+
+        return collect($data['items'])->map(fn (array $item) => [
+            'id' => (int) $item['id'],
+            'pass_fail' => (bool) $item['pass_fail'],
+            'remark' => $item['remark'] ?? null,
+            'action_note' => $item['action_note'] ?? null,
+        ])->all();
+    }
+
     public function skip(Request $request, TaskInstance $task): RedirectResponse
     {
         $this->authorizeWork($request, $task);
@@ -206,6 +261,7 @@ class ChecklistController
             'value_number' => $t->value_number,
             'pass_fail' => $t->pass_fail,
             'remark' => $t->remark,
+            'action_note' => $t->action_note,
             'skip_reason' => $t->skip_reason,
             'review_note' => $t->review_note,
             'has_photo' => (bool) $t->photo_path,
@@ -214,6 +270,7 @@ class ChecklistController
             'verified_by' => $t->verifier?->name,
             'score' => $t->score,
             'can_work' => $canWork && $t->status === 'pending' && ! $t->date->isFuture(),
+            'can_update' => $canWork && $t->status === 'done' && ! $t->date->isFuture(),
             'can_review' => $canReview && $t->status === 'done',
         ];
     }

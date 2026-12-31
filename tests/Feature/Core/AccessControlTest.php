@@ -4,7 +4,14 @@ namespace Tests\Feature\Core;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Core\Database\Seeders\CoreDatabaseSeeder;
 use Modules\Core\Database\Seeders\RolePermissionSeeder;
+use Modules\Core\Models\Building;
+use Modules\Core\Models\Organization;
+use Modules\Rental\Models\Floor;
+use Modules\Rental\Models\Lease;
+use Modules\Rental\Models\Tenant;
+use Modules\Rental\Models\Unit;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -87,13 +94,77 @@ class AccessControlTest extends TestCase
     public function test_only_users_manager_can_create_users_and_owner_role_is_protected(): void
     {
         $payload = fn () => [
-            'name' => 'N', 'email' => 'n'.uniqid().'@example.com', 'password' => 'Str0ng-Pass-123', 'roles' => ['owner'],
+            'name' => 'N', 'email' => 'n'.uniqid().'@example.com', 'password' => 'Str0ng-Pass-123', 'category' => 'management', 'roles' => ['owner'],
         ];
 
         $this->actingAs($this->userWithRole('general_manager'))->post('/admin/users', $payload())->assertForbidden();
 
         $this->actingAs($this->userWithRole('owner'))->post('/admin/users', $payload())->assertRedirect();
         $this->assertSame(2, User::role('owner')->count());
+    }
+
+    public function test_user_create_follows_staff_management_and_customer_categories(): void
+    {
+        $this->seed(CoreDatabaseSeeder::class);
+        $owner = $this->userWithRole('owner');
+
+        $this->actingAs($owner)->get('/admin/users')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Admin/Users/Index')
+            ->has('roleGroups.staff')
+            ->has('roleGroups.management')
+            ->where('roleGroups.customer', ['customer_role']));
+
+        $this->actingAs($owner)->post('/admin/users', [
+            'name' => 'Gate Guard', 'email' => 'guard@example.com', 'password' => 'Str0ng-Pass-123',
+            'category' => 'staff', 'roles' => ['guard'],
+        ])->assertRedirect();
+        $guard = User::where('email', 'guard@example.com')->firstOrFail();
+        $this->assertTrue($guard->hasRole('guard'));
+        $this->assertSame('staff', $guard->user_type);
+
+        $this->actingAs($owner)->post('/admin/users', [
+            'name' => 'Books', 'email' => 'books@example.com', 'password' => 'Str0ng-Pass-123',
+            'category' => 'management', 'roles' => ['guard'],
+        ])->assertSessionHasErrors('roles');
+
+        $building = Building::create([
+            'org_id' => Organization::current()->id, 'code' => 'U1', 'name' => 'User House',
+            'type' => 'residential', 'ownership_type' => 'own', 'lifecycle_status' => 'operational',
+        ]);
+        $floor = Floor::create(['building_id' => $building->id, 'level_no' => 1, 'name' => '1st']);
+        $unit = Unit::create(['building_id' => $building->id, 'floor_id' => $floor->id, 'unit_no' => 'A1', 'status' => 'occupied']);
+        $tenant = Tenant::create(['name' => 'Rahim', 'phone' => '01710000009', 'type' => 'family']);
+        Lease::create([
+            'lease_no' => 'LS-U1', 'building_id' => $building->id, 'unit_id' => $unit->id, 'tenant_id' => $tenant->id,
+            'start_date' => today()->subMonth()->toDateString(), 'end_date' => today()->addYear()->toDateString(),
+            'rent' => 8000, 'due_day' => 5, 'status' => 'active',
+        ]);
+
+        $this->actingAs($owner)->post('/admin/users', [
+            'name' => 'Rahim', 'email' => 'rahim@example.com', 'password' => 'Str0ng-Pass-123',
+            'category' => 'customer', 'roles' => ['customer_role'],
+        ])->assertSessionHasErrors('tenant_id');
+
+        $this->actingAs($owner)->post('/admin/users', [
+            'name' => 'Rahim', 'email' => 'rahim@example.com', 'password' => 'Str0ng-Pass-123',
+            'category' => 'customer', 'roles' => ['customer_role'], 'tenant_id' => $tenant->id,
+        ])->assertRedirect();
+
+        $customer = User::where('email', 'rahim@example.com')->firstOrFail();
+        $this->assertSame(['customer_role'], $customer->getRoleNames()->all());
+        $this->assertSame('tenant', $customer->user_type);
+        $this->assertSame($customer->id, $tenant->fresh()->user_id);
+        $this->assertTrue($customer->buildings()->whereKey($building->id)->exists());
+
+        $this->actingAs($owner)->post('/admin/users', [
+            'name' => 'Again', 'email' => 'again@example.com', 'password' => 'Str0ng-Pass-123',
+            'category' => 'customer', 'roles' => ['customer_role'], 'tenant_id' => $tenant->id,
+        ])->assertSessionHasErrors('tenant_id');
+
+        $this->actingAs($owner)->put("/admin/users/{$customer->id}", [
+            'roles' => ['customer_role', 'guard'], 'is_active' => true,
+        ])->assertSessionHasErrors('roles');
+        $this->assertSame(['customer_role'], $customer->fresh()->getRoleNames()->all());
     }
 
     public function test_owner_cannot_deactivate_themselves(): void

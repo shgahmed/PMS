@@ -40,8 +40,7 @@ const categoryOptions = computed(() =>
 const editing = computed(() => props.document !== null);
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.dashboard'), href: '/dashboard' },
-    { title: t('docs.title'), href: '/documents' },
-    { title: t('vault.title'), href: '/vault' },
+    { title: t('nav.groups.documents'), href: '/vault' },
     { title: editing.value ? t('vault.edit') : t('vault.add'), href: '#' },
 ]);
 

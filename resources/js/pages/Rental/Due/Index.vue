@@ -5,6 +5,7 @@ import FormSelect from '@/components/FormSelect.vue';
 import WhatsAppButton from '@/components/WhatsAppButton.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -27,6 +28,16 @@ interface Row {
     d31_60: string;
     d61_90: string;
     d90_plus: string;
+    items: DueBill[];
+}
+
+interface DueBill {
+    id: number;
+    bill_no: string;
+    month: string;
+    due_date: string;
+    balance: string;
+    bucket: string;
 }
 
 const props = defineProps<{
@@ -49,6 +60,23 @@ watch(building, (v) => router.get(route('rental.due.index'), v ? { building_id: 
 
 const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 });
 const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
+
+const popup = ref<{ title: string; bills: (DueBill & { tenant: string | null })[] } | null>(null);
+
+const billsFor = (bucket: string | null, rows: Row[] = props.rows) =>
+    rows.flatMap((row) => row.items.filter((bill) => bucket === null || bill.bucket === bucket).map((bill) => ({ ...bill, tenant: row.tenant })));
+
+const openSummary = (key: string) => {
+    if (Number(props.totals[key]) <= 0) return;
+    const bills = billsFor(key === 'total' ? null : key);
+    if (bills.length) popup.value = { title: t(`due.${key}`), bills };
+};
+
+const openRow = (row: Row, bucket: string) => {
+    if (Number(row[bucket as keyof Row]) <= 0) return;
+    const bills = billsFor(bucket, [row]);
+    if (bills.length) popup.value = { title: `${row.tenant ?? ''} · ${t(`due.${bucket}`)}`, bills };
+};
 </script>
 
 <template>
@@ -69,7 +97,15 @@ const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
                 <Card v-for="k in ['total', ...buckets]" :key="k">
                     <CardContent class="pt-4">
                         <div class="text-xs text-muted-foreground">{{ t(`due.${k}`) }}</div>
-                        <div class="text-lg font-semibold" :class="{ 'text-red-700': k === 'd90_plus' || k === 'total' }">{{ money(totals[k]) }}</div>
+                        <button
+                            v-if="(k === 'd90_plus' || k === 'total') && Number(totals[k]) > 0"
+                            type="button"
+                            class="text-lg font-semibold text-red-700 underline-offset-2 hover:underline"
+                            @click="openSummary(k)"
+                        >
+                            {{ money(totals[k]) }}
+                        </button>
+                        <div v-else class="text-lg font-semibold" :class="{ 'text-red-700': k === 'd90_plus' || k === 'total' }">{{ money(totals[k]) }}</div>
                     </CardContent>
                 </Card>
             </div>
@@ -97,7 +133,15 @@ const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
                                 <td class="px-4 py-2">{{ r.building }} · {{ r.unit_no }}</td>
                                 <td class="px-4 py-2 text-right">{{ r.bills }}</td>
                                 <td v-for="k in buckets" :key="k" class="px-4 py-2 text-right" :class="{ 'text-muted-foreground': Number(r[k]) === 0, 'font-semibold text-red-700': k !== 'current' && Number(r[k]) > 0 }">
-                                    {{ money(r[k]) }}
+                                    <button
+                                        v-if="k !== 'current' && Number(r[k]) > 0"
+                                        type="button"
+                                        class="font-semibold text-red-700 underline-offset-2 hover:underline"
+                                        @click="openRow(r, k)"
+                                    >
+                                        {{ money(r[k]) }}
+                                    </button>
+                                    <template v-else>{{ money(r[k]) }}</template>
                                 </td>
                                 <td class="px-4 py-2 text-right font-semibold">{{ money(r.total) }}</td>
                                 <td class="flex justify-end gap-1 px-4 py-2">
@@ -115,5 +159,29 @@ const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
                 </CardContent>
             </Card>
         </div>
+
+        <Dialog :open="!!popup" @update:open="(open) => !open && (popup = null)">
+            <DialogContent class="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{{ popup?.title }}</DialogTitle>
+                    <DialogDescription>{{ t('due.bill_links') }}</DialogDescription>
+                </DialogHeader>
+                <ul class="flex flex-col gap-2 text-sm">
+                    <li v-for="bill in popup?.bills ?? []" :key="bill.id" class="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2">
+                        <div>
+                            <Link :href="route('rental.bills.show', bill.id)" class="font-medium underline">{{ bill.bill_no }}</Link>
+                            <div class="text-xs text-muted-foreground">{{ bill.tenant }} · {{ bill.month }} · {{ t('bills.due_date') }} {{ bill.due_date }}</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-semibold">{{ money(bill.balance) }}</span>
+                            <a :href="route('rental.bills.pdf', bill.id)" target="_blank" class="underline">PDF</a>
+                        </div>
+                    </li>
+                </ul>
+                <DialogFooter>
+                    <Button type="button" variant="outline" @click="popup = null">{{ t('common.close') }}</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </AppLayout>
 </template>

@@ -35,6 +35,7 @@ use Modules\Core\Http\Controllers\PayrollController;
 use Modules\Core\Http\Controllers\PettyCashController;
 use Modules\Core\Http\Controllers\RoleController;
 use Modules\Core\Http\Controllers\StaffController;
+use Modules\Core\Http\Controllers\StaffImportController;
 use Modules\Core\Http\Controllers\StockController;
 use Modules\Core\Http\Controllers\StockCountController;
 use Modules\Core\Http\Controllers\StockDocController;
@@ -52,6 +53,8 @@ Route::middleware('web')->group(function () {
     Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('attachments/{owner}/{id}', [\Modules\Core\Http\Controllers\AttachedDocumentController::class, 'store'])
             ->whereIn('owner', ['property', 'building', 'unit', 'tenant'])->whereNumber('id')->name('attachments.store');
+        Route::get('attachments/{owner}/{id}/download', [\Modules\Core\Http\Controllers\AttachedDocumentController::class, 'download'])
+            ->whereIn('owner', ['property', 'building', 'unit'])->whereNumber('id')->name('attachments.download');
         Route::get('attachments/{owner}/{id}/{document}', [\Modules\Core\Http\Controllers\AttachedDocumentController::class, 'file'])
             ->whereIn('owner', ['property', 'building', 'unit', 'tenant'])->whereNumber(['id', 'document'])->name('attachments.file');
 
@@ -79,6 +82,9 @@ Route::middleware('web')->group(function () {
             Route::put('users/{user}/buildings', [UserController::class, 'updateBuildings'])->middleware('can:core.users.manage')->name('users.buildings');
             Route::put('users/{user}', [UserController::class, 'update'])->middleware('can:core.users.manage')->name('users.update');
             Route::put('users/{user}/details', [UserController::class, 'updateDetails'])->middleware('can:core.users.manage')->name('users.details');
+            Route::put('users/{user}/password', [UserController::class, 'updatePassword'])->middleware('can:core.users.manage')->name('users.password');
+            Route::put('users/{user}/category', [UserController::class, 'updateCategory'])->middleware('can:core.users.manage')->name('users.category');
+            Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware('can:core.users.manage')->name('users.destroy');
             Route::get('users/{user}/permissions', [UserController::class, 'permissions'])->middleware('can:core.users.manage')->name('users.permissions');
             Route::put('users/{user}/permissions', [UserController::class, 'updatePermissions'])->middleware('can:core.users.manage')->name('users.permissions.update');
             // Any logged-in staff may load avatars (menu bar + lists).
@@ -189,6 +195,7 @@ Route::middleware('web')->group(function () {
                 Route::put('{property}', [PropertyController::class, 'update'])->name('update')->whereNumber('property');
                 Route::delete('{property}', [PropertyController::class, 'destroy'])->name('destroy')->whereNumber('property');
             });
+            Route::get('{property}/documents/download', [PropertyController::class, 'downloadDocuments'])->name('documents.download')->whereNumber('property');
             Route::get('{property}/documents/{document}', [PropertyController::class, 'documentFile'])->name('documents.file')->whereNumber(['property', 'document']);
             Route::get('{property}', [PropertyController::class, 'show'])->name('show')->whereNumber('property');
         });
@@ -327,6 +334,14 @@ Route::middleware('web')->group(function () {
         Route::prefix('staff')->name('core.staff.')->middleware('can:core.staff.manage')->group(function () {
             Route::get('/', [StaffController::class, 'index'])->name('index');
             Route::get('create', [StaffController::class, 'create'])->name('create');
+            Route::get('list/pdf', [StaffController::class, 'listPdf'])->name('list.pdf');
+            Route::get('export', [StaffController::class, 'export'])->name('export');
+            Route::prefix('import')->name('import.')->group(function () {
+                Route::get('/', [StaffImportController::class, 'show'])->name('show');
+                Route::get('template', [StaffImportController::class, 'template'])->name('template');
+                Route::post('preview', [StaffImportController::class, 'preview'])->name('preview');
+                Route::post('commit', [StaffImportController::class, 'commit'])->name('commit');
+            });
             Route::post('/', [StaffController::class, 'store'])->name('store');
 
             Route::get('attendance', [AttendanceController::class, 'sheet'])->name('attendance');

@@ -36,15 +36,15 @@ html {
         --chart-4: 345 45% 58%;
         --chart-5: 20 80% 55%;
         --radius: 0.75rem;
-        /* Light sidebar that matches the body (brand as accent only) */
-        --sidebar-background: 0 0% 100%;
-        --sidebar-foreground: 345 28% 18%;
-        --sidebar-primary: 352 69% 36%;
+        /* Sidebar matches the login wine canvas */
+        --sidebar-background: 345 55% 8%;
+        --sidebar-foreground: 350 30% 96%;
+        --sidebar-primary: 352 69% 46%;
         --sidebar-primary-foreground: 0 0% 100%;
-        --sidebar-accent: 350 40% 95%;
-        --sidebar-accent-foreground: 352 55% 26%;
-        --sidebar-border: 350 16% 90%;
-        --sidebar-ring: 352 69% 36%;
+        --sidebar-accent: 352 42% 22%;
+        --sidebar-accent-foreground: 0 0% 100%;
+        --sidebar-border: 352 28% 24%;
+        --sidebar-ring: 352 69% 56%;
     }
 
     .dark {
@@ -100,6 +100,7 @@ html {
         font-weight: 500;
         letter-spacing: 0.01em;
         color-scheme: light;
+        background-attachment: fixed;
     }
 
     .dark body {
@@ -219,44 +220,187 @@ html {
     }
 }
 
-/* Active sidebar item — soft brand pill on light chrome */
+/* Active sidebar item — bright pill on the login wine canvas */
 [data-sidebar='menu-button'][data-active='true'] {
-    background: linear-gradient(135deg, hsl(352 69% 40%), hsl(345 72% 32%));
+    background: linear-gradient(135deg, #c43a4f, #9b1c2e);
     color: #fff;
     box-shadow:
-        0 12px 26px -12px hsl(352 69% 36% / 0.65),
+        0 12px 26px -12px rgba(0, 0, 0, 0.55),
         inset 0 1px 0 hsl(0 0% 100% / 0.22);
 }
 [data-sidebar='menu-button'][data-active='true']:hover {
-    background: linear-gradient(135deg, hsl(352 69% 44%), hsl(345 72% 36%));
+    background: linear-gradient(135deg, #d4485c, #ad2438);
     color: #fff;
 }
 
-[data-sidebar='menu-button']:not([data-active='true']):hover {
-    background: hsl(var(--sidebar-accent));
-    color: hsl(var(--sidebar-accent-foreground));
+[data-sidebar='menu-button']:not([data-active='true']):hover,
+[data-sidebar='menu-sub-button']:hover {
+    background: hsl(0 0% 100% / 0.12);
+    color: #fff;
 }
 
-/* Floating sidebar panel highlight */
+[data-sidebar='menu-sub-button'][data-active='true'] {
+    background: hsl(0 0% 100% / 0.16);
+    color: #fff;
+}
+
+[data-sidebar='content'] {
+    scrollbar-color: hsl(0 0% 100% / 0.28) transparent;
+}
+
+/* Login-page wine canvas on the side menu and the matching top header */
 .ep-sidebar-panel {
-    background:
-        linear-gradient(180deg, hsl(352 70% 98%) 0%, hsl(0 0% 100%) 18%, hsl(0 0% 100%) 100%);
-    position: relative;
-}
-.ep-sidebar-panel::before {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.9);
+    background: radial-gradient(125% 95% at 88% 42%, #8a1630 0%, #4a0d1a 38%, #1a070e 72%, #090308 100%);
+    color: #f8f4f5;
 }
 
-/* Premium shell: soft canvas behind floating sidebar + content */
+.ep-app-header {
+    background: radial-gradient(120% 220% at 100% 0%, #8a1630 0%, #4a0d1a 46%, #2a0a12 100%);
+    color: #f8f4f5;
+    border-bottom: 1px solid hsl(0 0% 100% / 0.1);
+}
+
+/* Premium shell: the page canvas stays fixed while content grows with the text */
 [data-slot='sidebar-wrapper'],
 .group\/sidebar-wrapper {
+    background: transparent;
+    align-items: flex-start;
+}
+
+.ep-shell-backdrop {
     background:
-        radial-gradient(120% 80% at 0% 0%, hsl(352 55% 93% / 0.85), transparent 48%),
+        radial-gradient(120% 80% at 0% 0%, hsl(352 55% 93% / 0.9), transparent 48%),
         radial-gradient(90% 60% at 100% 0%, hsl(350 35% 95% / 0.95), transparent 42%),
         linear-gradient(180deg, hsl(350 24% 96%), hsl(350 18% 97%));
+    background-attachment: fixed;
+}
+
+.ep-shell-glow {
+    background: radial-gradient(420px circle at var(--cursor-x, 50vw) var(--cursor-y, 18vh), hsl(352 69% 42% / 0.16), transparent 58%);
+    transition: background 80ms linear;
+}
+
+.ep-content-panel {
+    animation: ep-panel-in 420ms ease both;
+}
+
+.ep-content-body {
+    min-height: 0;
+}
+
+@keyframes ep-panel-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+[data-sidebar='menu-button'],
+[data-sidebar='menu-sub-button'] {
+    transition:
+        transform 180ms ease,
+        background 180ms ease,
+        color 180ms ease,
+        box-shadow 180ms ease;
+}
+
+@media (max-width: 767px) {
+    .ep-content-panel {
+        margin-inline: 0.5rem;
+        border-radius: 1rem;
+    }
+}
+
+.ep-print-pad {
+    display: none;
+}
+
+.ep-status-watermark {
+    pointer-events: none;
+    user-select: none;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    container-type: size;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.ep-status-watermark > span {
+    flex: none;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    transform: rotate(-28deg);
+}
+
+@media print {
+    .ep-print-pad {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin: 0 0 16px;
+        padding: 0 0 12px;
+        border-bottom: 2px solid #9b1c2e;
+        color: #1a070e;
+    }
+
+    .ep-print-pad-logo {
+        width: 92px;
+        height: 66px;
+        object-fit: cover;
+        border-radius: 8px;
+    }
+
+    .ep-print-pad-name {
+        font-size: 20px;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
+    .ep-print-pad-copy {
+        font-size: 12px;
+        line-height: 1.45;
+    }
+
+    .ep-shell-backdrop,
+    .ep-shell-glow,
+    [data-sidebar='sidebar'],
+    .ep-app-header {
+        display: none !important;
+    }
+
+    .ep-content-panel {
+        margin: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+        overflow: visible !important;
+    }
+
+    body,
+    html {
+        background: #fff !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ep-content-panel,
+    .ep-shell-glow,
+    [data-sidebar='menu-button'],
+    [data-sidebar='menu-sub-button'] {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
 }

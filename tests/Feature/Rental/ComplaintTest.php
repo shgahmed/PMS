@@ -128,6 +128,20 @@ class ComplaintTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_new_complaint_alerts_only_users_assigned_to_that_building(): void
+    {
+        $other = $this->staff('caretaker', [$this->b2]);
+        $c = $this->ticket();
+
+        $mine = $this->manager->notifications()->get()->filter(fn ($n) => ($n->data['kind'] ?? '') === 'complaint_created');
+        $this->assertCount(1, $mine);
+        $this->assertSame($c->ticket_no, $mine->first()->data['params']['ticket']);
+        $this->assertSame(0, $this->caretaker->notifications()->count());
+        $this->assertSame(0, $this->owner->notifications()->count());
+        $this->assertSame(0, $other->notifications()->count());
+        $this->assertSame(0, $this->guard->notifications()->count());
+    }
+
     public function test_common_area_ticket_has_no_unit_or_tenant(): void
     {
         $c = $this->ticket(['unit_id' => null, 'category' => 'lift']);
@@ -223,13 +237,14 @@ class ComplaintTest extends TestCase
         $c = $this->ticket();
 
         try {
-            $this->svc()->reopen($c, 'x', $this->manager);
+            $this->svc()->close($c, $this->manager);
+            $this->svc()->close($c->fresh(), $this->manager);
             $this->fail('Should have been rejected');
         } catch (ValidationException) {
-            $this->assertSame('open', $c->fresh()->status);
+            $this->assertSame('closed', $c->fresh()->status);
         }
 
-        $c = $this->svc()->cancel($c, 'duplicate', $this->manager);
+        $c = $this->svc()->cancel($this->ticket(), 'duplicate', $this->manager);
         $this->assertSame('cancelled', $c->status);
 
         $this->expectException(ValidationException::class);
@@ -243,18 +258,31 @@ class ComplaintTest extends TestCase
         $this->svc()->assign($c, $this->caretaker->id, $this->manager);
     }
 
-    public function test_reopening_restarts_the_clock(): void
+    public function test_closed_ticket_stays_closed(): void
     {
-        $c = $this->svc()->resolve($this->ticket(), ['note' => 'done'], $this->caretaker);
-        Complaint::whereKey($c->id)->update(['due_at' => now()->subDay()]);
+        $c = $this->svc()->close($this->ticket(), $this->manager);
 
-        $c = $this->svc()->reopen($c->fresh(), 'Still dripping', $this->manager);
+        $this->assertSame('closed', $c->status);
+        $this->assertFalse($c->canMoveTo('in_progress'));
+        $this->actingAs($this->manager)->post("/rental/complaints/{$c->id}/reopen", ['reason' => 'Leak is back'])->assertNotFound();
+    }
 
-        $this->assertSame('in_progress', $c->status);
-        $this->assertSame(1, $c->reopen_count);
-        $this->assertNull($c->resolved_at);
-        $this->assertTrue($c->due_at->isFuture());
-        $this->assertFalse($c->isOverdue());
+    public function test_closing_a_ticket_alerts_everyone_who_got_the_new_complaint_alert(): void
+    {
+        $tenant = $this->tenantIn($this->unit);
+        $login = tap(User::factory()->create(), fn ($u) => $u->assignRole('customer_role'));
+        Tenant::whereKey($tenant->id)->update(['user_id' => $login->id]);
+
+        $c = $this->ticket();
+        $this->svc()->close($c, $this->manager);
+
+        $closed = fn (User $u) => $u->notifications()->get()->filter(fn ($n) => ($n->data['kind'] ?? '') === 'complaint_closed');
+        $this->assertCount(1, $closed($this->manager));
+        $this->assertSame($c->ticket_no, $closed($this->manager)->first()->data['params']['ticket']);
+        $this->assertCount(0, $closed($this->caretaker));
+        $this->assertCount(0, $closed($this->owner));
+        $this->assertCount(1, $closed($login));
+        $this->assertSame(1, $tenant->fresh()->notifications()->count());
     }
 
     public function test_overdue_is_derived_and_only_for_unfinished_tickets(): void
@@ -322,6 +350,22 @@ class ComplaintTest extends TestCase
         $this->actingAs($this->caretaker)->get("/rental/complaints/{$c->id}")->assertOk();
     }
 
+    public function test_create_form_lists_floors_and_current_tenants(): void
+    {
+        $tenant = $this->tenantIn($this->unit);
+
+        $page = $this->actingAs($this->caretaker)->get('/rental/complaints/create')->assertOk()->viewData('page')['props'];
+        $this->assertTrue(collect($page['floors'])->contains(fn ($floor) => $floor['id'] === $this->unit->floor_id));
+        $this->assertTrue(collect($page['units'])->contains(fn ($unit) => $unit['id'] === $this->unit->id && $unit['floor_id'] === $this->unit->floor_id));
+        $this->assertTrue(collect($page['tenants'])->contains(fn ($row) => $row['id'] === $tenant->id && $row['unit_id'] === $this->unit->id));
+
+        $this->actingAs($this->caretaker)->post('/rental/complaints', $this->payload([
+            'floor_id' => $this->unit->floor_id,
+            'tenant_id' => $tenant->id,
+        ]))->assertRedirect();
+        $this->assertSame($tenant->id, Complaint::firstOrFail()->tenant_id);
+    }
+
     public function test_reporting_is_limited_to_own_buildings_and_to_people_who_may(): void
     {
         $this->actingAs($this->caretaker)->post('/rental/complaints', $this->payload(['building_id' => $this->b2->id, 'unit_id' => null]))->assertForbidden();
@@ -366,14 +410,13 @@ class ComplaintTest extends TestCase
         $this->actingAs($this->caretaker)->post("/rental/complaints/{$c->id}/resolve", ['note' => 'done'])->assertRedirect();
         $this->assertSame('resolved', $c->fresh()->status);
 
-        // closing and re-opening are for managers only
+        // closing is for managers only, and a closed ticket stays closed
         $this->actingAs($this->caretaker)->post("/rental/complaints/{$c->id}/close")->assertForbidden();
         $this->actingAs($this->manager)->post("/rental/complaints/{$c->id}/close")->assertRedirect();
         $this->assertSame('closed', $c->fresh()->status);
-
-        $this->actingAs($this->manager)->post("/rental/complaints/{$c->id}/reopen", [])->assertSessionHasErrors('reason');
-        $this->actingAs($this->manager)->post("/rental/complaints/{$c->id}/reopen", ['reason' => 'Leak is back'])->assertRedirect();
-        $this->assertSame('in_progress', $c->fresh()->status);
+        $this->actingAs($this->manager)->get("/rental/complaints/{$c->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can.close', false)->missing('can.reopen'));
     }
 
     public function test_resolve_over_http_with_cost_and_after_photo(): void

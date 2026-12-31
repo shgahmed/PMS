@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocumentQuickActions, { type QuickDocument } from '@/components/DocumentQuickActions.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import { usePermission } from '@/composables/usePermission';
 import ImportExportButtons from '@/components/ImportExportButtons.vue';
@@ -26,6 +27,8 @@ interface Row {
     sms_opt_out: boolean;
     wa: string | null;
     pending_docs: number;
+    documents: QuickDocument[];
+    documents_zip_url: string | null;
 }
 
 const props = defineProps<{
@@ -56,9 +59,10 @@ watch(f, () => {
     }, 300);
 });
 
-const remove = (id: number) => {
-    if (confirm(t('common.confirm_delete'))) router.delete(route('rental.tenants.destroy', id), { preserveScroll: true });
-};
+const canDownload = computed(
+    () => can('rental.tenants.document_download') || (can('rental.tenants.kyc_documents') && can('rental.tenants.kyc_download')),
+);
+const showPending = (r: Row) => r.pending_docs > 0 && can('rental.tenants.kyc_documents');
 </script>
 
 <template>
@@ -104,6 +108,7 @@ const remove = (id: number) => {
                                 <th class="px-4 py-2">{{ t('tenants.nid') }}</th>
                                 <th class="px-4 py-2">{{ t('category.label') }}</th>
                                 <th class="px-4 py-2">{{ t('tenants.type') }}</th>
+                                <th class="px-4 py-2">{{ t('props.documents') }}</th>
                                 <th class="px-4 py-2">{{ t('tenants.police') }}</th>
                                 <th class="px-4 py-2"></th>
                             </tr>
@@ -122,25 +127,34 @@ const remove = (id: number) => {
                                     <span class="rounded px-1.5 py-0.5 text-xs" :class="{ 'bg-sky-100 text-sky-800': r.category === 'residential', 'bg-violet-100 text-violet-800': r.category === 'commercial', 'bg-teal-100 text-teal-800': r.category === 'mixed' }">{{ t(`enums.building_type.${r.category}`) }}</span>
                                 </td>
                                 <td class="px-4 py-2">{{ t(`enums.tenant_type.${r.type}`) }}</td>
+                                <td class="px-4 py-2">
+                                    <div class="flex items-center gap-1.5">
+                                        <DocumentQuickActions
+                                            v-if="r.documents?.length || !showPending(r)"
+                                            :title="r.name"
+                                            :documents="r.documents"
+                                            :zip-url="r.documents_zip_url"
+                                            :can-download="canDownload"
+                                        />
+                                        <Link
+                                            v-if="showPending(r)"
+                                            :href="route('rental.tenants.documents.index', r.id)"
+                                            class="whitespace-nowrap rounded-full bg-amber-500 px-2 py-0.5 text-xs text-white hover:bg-amber-600"
+                                            :title="t('tenants.hub_docs')"
+                                        >
+                                            {{ t('saved_list.pending_docs', { n: r.pending_docs }) }}
+                                        </Link>
+                                    </div>
+                                </td>
                                 <td class="px-4 py-2">{{ t(`enums.police.${r.police_verification_status}`) }}</td>
                                 <td class="px-4 py-2">
                                   <div class="flex justify-end gap-1">
-                                    <Button v-if="can('rental.tenants.documents')" as-child size="sm" variant="outline">
-                                        <Link :href="route('rental.tenants.show', r.id) + '#documents'">{{ t('props.documents') }}</Link>
-                                    </Button>
                                     <WhatsAppButton v-if="can('rental.tenants.whatsapp')" :href="r.wa" compact />
-                                    <Button v-if="can('rental.tenants.kyc_documents')" as-child size="sm" variant="outline">
-                                        <Link :href="route('rental.tenants.documents.index', r.id)">{{ t('docs.button') }}<span v-if="r.pending_docs" class="ml-1 rounded-full bg-amber-500 px-1.5 text-xs text-white">{{ r.pending_docs }}</span></Link>
-                                    </Button>
-                                    <Button v-if="can('rental.tenants.edit')" as-child size="sm" variant="outline">
-                                        <Link :href="route('rental.tenants.edit', r.id)">{{ t('common.edit') }}</Link>
-                                    </Button>
-                                    <Button v-if="can('rental.tenants.delete')" size="sm" variant="ghost" @click="remove(r.id)">{{ t('common.delete') }}</Button>
                                   </div>
                                 </td>
                             </tr>
                             <tr v-if="tenants.data.length === 0">
-                                <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
+                                <td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_data') }}</td>
                             </tr>
                         </tbody>
                     </table>

@@ -75,12 +75,40 @@ class TaskService
                 'status' => 'done',
                 'completed_by' => $by->id,
                 'completed_at' => now(),
-                'value_text' => $task->input_type === 'text' ? $data['value_text'] : null,
-                'value_number' => $task->input_type === 'number' ? $data['value_number'] : null,
-                'pass_fail' => $task->input_type === 'pass_fail' ? (bool) $data['pass_fail'] : null,
+                'value_text' => $task->input_type === 'text' ? ($data['value_text'] ?? null) : null,
+                'value_number' => $task->input_type === 'number' ? ($data['value_number'] ?? null) : null,
+                'pass_fail' => array_key_exists('pass_fail', $data) && $data['pass_fail'] !== null ? (bool) $data['pass_fail'] : null,
                 'remark' => $data['remark'] ?? null,
                 'photo_path' => $photo ? $photo->store('task-photos', 'local') : $task->photo_path,
                 'review_note' => null,
+            ]);
+
+            return $task;
+        });
+    }
+
+    /**
+     * Change a saved check. The first Not OK note stays; later updates go in action_note.
+     *
+     * @param  array{pass_fail?: ?bool, remark?: ?string, action_note?: ?string}  $data
+     */
+    public function revise(TaskInstance $task, array $data, ?UploadedFile $photo = null): TaskInstance
+    {
+        return DB::transaction(function () use ($task, $data, $photo) {
+            $task = TaskInstance::lockForUpdate()->findOrFail($task->id);
+            $this->require($task, 'done', 'Only a saved check can be updated.');
+
+            $passFail = array_key_exists('pass_fail', $data) && $data['pass_fail'] !== null ? (bool) $data['pass_fail'] : $task->pass_fail;
+            $remark = filled($task->remark) ? $task->remark : ($data['remark'] ?? null);
+            if ($passFail === false && blank($remark)) {
+                throw ValidationException::withMessages(['remark' => 'Write the problem in the note.']);
+            }
+
+            $task->update([
+                'pass_fail' => $passFail,
+                'remark' => $remark,
+                'action_note' => array_key_exists('action_note', $data) ? $data['action_note'] : $task->action_note,
+                'photo_path' => $photo ? $photo->store('task-photos', 'local') : $task->photo_path,
             ]);
 
             return $task;
@@ -153,12 +181,6 @@ class TaskService
     {
         $errors = [];
 
-        if ($task->photo_required && ! $photo && ! $task->photo_path) {
-            $errors['photo'] = 'A photo is required for this task.';
-        }
-        if ($task->input_type === 'number' && ! isset($data['value_number'])) {
-            $errors['value_number'] = 'Please enter a value.';
-        }
         if ($task->input_type === 'text' && blank($data['value_text'] ?? null)) {
             $errors['value_text'] = 'Please write something.';
         }

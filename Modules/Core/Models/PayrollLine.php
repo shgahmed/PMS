@@ -15,7 +15,7 @@ class PayrollLine extends Model
     {
         return [
             'paid_on' => 'date',
-            'base_salary' => 'decimal:2', 'earned' => 'decimal:2', 'bonus' => 'decimal:2',
+            'base_salary' => 'decimal:2', 'earned' => 'decimal:2', 'adjustment' => 'decimal:2', 'staff_deduction' => 'decimal:2', 'bonus' => 'decimal:2',
             'advance_deduction' => 'decimal:2', 'other_deduction' => 'decimal:2', 'net' => 'decimal:2', 'paid_amount' => 'decimal:2',
             'service_days' => 'decimal:1', 'present_days' => 'decimal:1', 'absent_days' => 'decimal:1', 'leave_days' => 'decimal:1', 'unmarked_days' => 'decimal:1',
         ];
