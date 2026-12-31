@@ -167,8 +167,36 @@ const terms = computed(() => [
 
             <p v-for="(msg, key) in pageErrors" :key="key" class="rounded-md bg-red-100 px-3 py-2 text-sm text-red-800">{{ msg }}</p>
 
+            <Card v-if="holding || (canSettle && l.status === 'terminated')">
+                <CardHeader><CardTitle>{{ t('lifecycle.leave_title') }}</CardTitle></CardHeader>
+                <CardContent class="flex flex-col gap-3 text-sm">
+                    <p>{{ holding ? t('lifecycle.leave_intro') : t('lifecycle.leave_intro_terminated') }}</p>
+                    <ol class="list-decimal space-y-1 pl-5">
+                        <li>{{ t('lifecycle.leave_step_notice') }}</li>
+                        <li>{{ t('lifecycle.leave_step_settle') }}</li>
+                        <li>{{ t('lifecycle.leave_step_unit') }}</li>
+                    </ol>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <div class="rounded-md border p-3">
+                            <b>{{ t('lifecycle.settle_btn') }}</b>
+                            <p class="mt-1 text-muted-foreground">{{ t('lifecycle.leave_settle_help') }}</p>
+                        </div>
+                        <div class="rounded-md border p-3">
+                            <b>{{ t('leases.terminate') }}</b>
+                            <p class="mt-1 text-muted-foreground">{{ t('lifecycle.leave_terminate_help') }}</p>
+                        </div>
+                    </div>
+                    <p v-if="holding" class="text-muted-foreground">{{ t('lifecycle.leave_unit_held') }}</p>
+                    <p v-else class="rounded-md bg-amber-100 px-3 py-2 text-amber-900">{{ t('lifecycle.leave_settle_pending') }}</p>
+                    <Button v-if="can('rental.leases.move_out') && canSettle" as-child class="w-fit">
+                        <Link :href="route('rental.leases.move-out', l.id)">{{ t('lifecycle.settle_btn') }}</Link>
+                    </Button>
+                </CardContent>
+            </Card>
+
             <Card v-if="showTerminate">
-                <CardContent class="pt-6">
+                <CardContent class="flex flex-col gap-3 pt-6">
+                    <p class="rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900">{{ t('lifecycle.terminate_warning') }}</p>
                     <form class="flex flex-wrap items-end gap-3" @submit.prevent="terminate">
                         <FormField :label="t('leases.moved_out')" for="t_at" :error="terminateForm.errors.terminated_at">
                             <Input id="t_at" type="date" :max="today" v-model="terminateForm.terminated_at" required />
@@ -179,6 +207,9 @@ const terms = computed(() => [
                         <p v-if="(terminateForm.errors as any).status" class="text-sm text-red-600">{{ (terminateForm.errors as any).status }}</p>
                         <Button type="submit" variant="destructive" :disabled="terminateForm.processing">{{ t('leases.terminate') }}</Button>
                     </form>
+                    <Button v-if="can('rental.leases.move_out') && canSettle" as-child variant="outline" class="w-fit">
+                        <Link :href="route('rental.leases.move-out', l.id)">{{ t('lifecycle.settle_btn') }}</Link>
+                    </Button>
                 </CardContent>
             </Card>
 
@@ -248,6 +279,7 @@ const terms = computed(() => [
                     </ul>
                     <p v-if="settlement.notes" class="md:col-span-2">{{ settlement.notes }}</p>
                     <p v-if="settlement.by" class="text-xs text-muted-foreground md:col-span-2">{{ t('lifecycle.settled_by') }}: {{ settlement.by }}</p>
+                    <p class="md:col-span-2 text-muted-foreground">{{ t('lifecycle.leave_settled_unit') }}</p>
                 </CardContent>
             </Card>
 

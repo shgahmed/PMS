@@ -4,12 +4,14 @@ namespace Modules\Rental\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Modules\Rental\Http\Controllers\Concerns\ScopesBuildings;
 use Modules\Rental\Models\Bill;
 use Modules\Rental\Models\Payment;
 use Modules\Rental\Models\Tenant;
+use Modules\Rental\Services\TenantStatementService;
 use Modules\Rental\Services\WhatsAppLink;
 use Modules\Rental\Support\Money;
 
@@ -17,7 +19,10 @@ class DueController
 {
     use ScopesBuildings;
 
-    public function __construct(private readonly WhatsAppLink $wa) {}
+    public function __construct(
+        private readonly WhatsAppLink $wa,
+        private readonly TenantStatementService $statements,
+    ) {}
 
     private const BUCKETS = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus'];
 
@@ -100,49 +105,26 @@ class DueController
         };
     }
 
-    /** Tenant statement: bills (debit) and payments (credit) with running balance. */
+    /** Tenant statement: bills, payments and deposits, with an optional date range. */
     public function ledger(Request $request, int $tenant): Response
     {
         $visibleIds = $this->visibleBuildings($request)->pluck('core_buildings.id');
         $tenantId = $tenant;
         abort_unless(\Modules\Rental\Support\CustomerAccess::owns($request->user(), $tenantId), 403);
         $tenant = Tenant::findOrFail($tenantId);
+        $data = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', Rule::when($request->filled('from'), 'after_or_equal:from')],
+        ]);
 
-        $entries = collect();
-
-        Bill::where('tenant_id', $tenantId)->whereIn('building_id', $visibleIds)->whereIn('status', ['issued', 'partial', 'paid'])
-            ->with('unit:id,unit_no')->get()
-            ->each(fn (Bill $b) => $entries->push([
-                'date' => $b->issue_date?->toDateString() ?? $b->due_date->toDateString(),
-                'sort' => 1,
-                'ref' => $b->bill_no, 'type' => 'bill', 'link' => route('rental.bills.show', $b->id),
-                'description' => "{$b->billing_month} · {$b->unit?->unit_no}",
-                'debit' => Money::cents($b->total), 'credit' => 0,
-            ]));
-
-        Payment::where('tenant_id', $tenantId)->whereIn('building_id', $visibleIds)->where('status', 'received')->get()
-            ->each(fn (Payment $p) => $entries->push([
-                'date' => $p->date->toDateString(),
-                'sort' => 2,
-                'ref' => $p->receipt_no, 'type' => 'payment', 'link' => route('rental.payments.show', $p->id),
-                'description' => $p->method.($p->ref_no ? " · {$p->ref_no}" : ''),
-                'debit' => 0, 'credit' => Money::cents($p->amount),
-            ]));
-
-        $running = 0;
-        $rows = $entries->sortBy([['date', 'asc'], ['sort', 'asc']])->values()->map(function ($e) use (&$running) {
-            $running += $e['debit'] - $e['credit'];
-
-            return [
-                ...collect($e)->except(['sort', 'debit', 'credit'])->all(),
-                'debit' => Money::fmt($e['debit']), 'credit' => Money::fmt($e['credit']), 'balance' => Money::fmt($running),
-            ];
-        });
+        $statement = $this->statements->build($tenant, $visibleIds, $data['from'] ?? null, $data['to'] ?? null);
 
         return Inertia::render('Rental/Due/Ledger', [
             'tenant' => $tenant->only(['id', 'name', 'phone']),
-            'rows' => $rows,
-            'balance' => Money::fmt($running),
+            'filters' => ['from' => $data['from'] ?? '', 'to' => $data['to'] ?? ''],
+            'statement' => $statement,
+            'rows' => $statement['rows'],
+            'balance' => $statement['balance'],
         ]);
     }
 }

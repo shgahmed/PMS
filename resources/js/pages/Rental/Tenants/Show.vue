@@ -75,6 +75,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
                 <div class="flex flex-wrap gap-2">
                     <WhatsAppButton v-if="can('rental.tenants.whatsapp')" :href="tenant.wa" />
                     <Button v-if="can('rental.tenants.kyc_documents')" as-child variant="outline"><Link :href="route('rental.tenants.documents.index', tenant.id)">{{ t('docs.button') }}</Link></Button>
+                    <Button v-if="can('rental.tenants.due')" as-child><Link :href="route('rental.tenants.ledger', tenant.id)">{{ t('due.statement') }}</Link></Button>
                     <Button v-if="can('rental.tenants.edit')" as-child variant="outline"><Link :href="route('rental.tenants.edit', tenant.id)">{{ t('common.edit') }}</Link></Button>
                     <Button as-child variant="outline"><Link :href="route('rental.tenants.index')">{{ t('common.back') }}</Link></Button>
                 </div>
@@ -115,7 +116,7 @@ const money = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits
             />
 
             <div class="flex flex-wrap gap-2">
-                <Button v-if="can('rental.tenants.due')" as-child variant="outline" size="sm"><Link :href="route('rental.tenants.ledger', tenant.id)">{{ t('nav.rental.due') }}</Link></Button>
+                <Button v-if="can('rental.tenants.due')" as-child variant="outline" size="sm"><Link :href="route('rental.tenants.ledger', tenant.id)">{{ t('due.statement') }}</Link></Button>
                 <Button v-if="can('rental.tenants.complaints')" as-child variant="outline" size="sm"><Link :href="route('rental.complaints.index', { tenant_id: tenant.id })">{{ t('nav.rental.complaints') }}</Link></Button>
             </div>
         </div>

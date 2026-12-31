@@ -223,8 +223,25 @@ class BillingPaymentTest extends TestCase
         $this->assertNotEmpty($page['props']['rows'][0]['items'][0]['bill_no']);
         $this->assertSame('d90_plus', $page['props']['rows'][0]['items'][0]['bucket']);
 
+        Bill::query()->where('tenant_id', $lease->tenant_id)->update(['issue_date' => '2026-01-01']);
+
         $ledger = $this->actingAs($this->owner)->get("/rental/tenants/{$lease->tenant_id}/ledger")->assertOk()->viewData('page');
         $this->assertSame('10000.00', $ledger['props']['balance']);
+        $this->assertSame('10000.00', $ledger['props']['statement']['balance']);
+        $this->assertCount(2, $ledger['props']['statement']['rows']);
+
+        $filtered = $this->actingAs($this->owner)->get("/rental/tenants/{$lease->tenant_id}/ledger?from=2026-01-06&to=2026-01-06")->assertOk()->viewData('page');
+        $this->assertSame('13000.00', $filtered['props']['statement']['opening']);
+        $this->assertSame('3000.00', $filtered['props']['statement']['paid']);
+        $this->assertSame('10000.00', $filtered['props']['statement']['balance']);
+        $this->assertCount(1, $filtered['props']['statement']['rows']);
+        $this->assertSame('payment', $filtered['props']['statement']['rows'][0]['type']);
+
+        $lease->deposits()->create(['type' => 'received', 'amount' => 5000, 'date' => '2026-01-02', 'method' => 'cash', 'note' => 'Security']);
+        $withDeposit = $this->actingAs($this->owner)->get("/rental/tenants/{$lease->tenant_id}/ledger")->assertOk()->viewData('page');
+        $this->assertSame('10000.00', $withDeposit['props']['statement']['balance']);
+        $this->assertSame('5000.00', $withDeposit['props']['statement']['deposit_held']);
+        $this->assertTrue(collect($withDeposit['props']['statement']['rows'])->contains(fn ($row) => $row['type'] === 'deposit' && $row['deposit'] === '5000.00'));
     }
 
     public function test_http_flow_generate_issue_all_and_receive(): void

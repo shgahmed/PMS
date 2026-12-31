@@ -68,6 +68,10 @@ const err = computed(() => form.errors as Record<string, string>);
                     <b>{{ lease.tenant }}</b> · {{ lease.building }} / {{ lease.unit_no }} · {{ lease.lease_no }}
                 </p>
                 <p class="text-sm text-muted-foreground">{{ t('lifecycle.settle_hint') }}</p>
+                <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm">
+                    <li>{{ t('lifecycle.leave_step_settle') }}</li>
+                    <li>{{ t('lifecycle.leave_step_unit') }}</li>
+                </ol>
             </div>
 
             <p v-if="err.status" class="rounded-md bg-red-100 px-3 py-2 text-sm text-red-800">{{ err.status }}</p>

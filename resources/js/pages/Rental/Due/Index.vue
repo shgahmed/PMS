@@ -146,6 +146,9 @@ const openRow = (row: Row, bucket: string) => {
                                 <td class="px-4 py-2 text-right font-semibold">{{ money(r.total) }}</td>
                                 <td class="flex justify-end gap-1 px-4 py-2">
                                     <WhatsAppButton v-if="can('rental.due.whatsapp')" :href="r.wa" compact />
+                                    <Button as-child size="sm" variant="outline">
+                                        <Link :href="route('rental.tenants.ledger', r.tenant_id)">{{ t('due.statement') }}</Link>
+                                    </Button>
                                     <Button v-if="canReceive" as-child size="sm" variant="outline">
                                         <Link :href="route('rental.payments.create', { building_id: r.building_id, tenant_id: r.tenant_id })">{{ t('payments.receive') }}</Link>
                                     </Button>
